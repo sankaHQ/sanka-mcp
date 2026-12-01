@@ -15,6 +15,7 @@ import {
   askForAccount,
   connectUrl,
   requestableLines,
+  requestableOf,
 } from './integration-access-tools';
 import { readRecord, readString } from './tool-factories';
 import { requireAuthentication } from './tool-auth';
@@ -89,6 +90,7 @@ const errorResult = (
   const url = connectUrl(readRecord(extra.details)?.['connect_path']);
   const hint = hintFor(code, extra.details);
   const options = accountOptionsOf(extra.details);
+  const requestable = requestableOf(extra.details);
   return {
     content: [
       {
@@ -105,6 +107,7 @@ const errorResult = (
       message,
       details: extra.details ?? {},
       ...(options.length > 0 ? { options } : undefined),
+      ...(requestable.length > 0 ? { requestable } : undefined),
       ...(url ? { connect_url: url } : undefined),
       ctx_id: extra.ctxID,
       retryable: false,
@@ -481,7 +484,7 @@ export const runReadActionTool = defineReadActionTool({
   name: 'run_read_action',
   title: "Run a read Action on the person's own CRM, calendar or mail",
   description:
-    "Run a read Action from list_read_actions on the connected person's HubSpot, Salesforce, Google Calendar or Gmail: with their own login, so that system's permissions decide what they see, or, for HubSpot and Salesforce, with a workspace account an admin granted them. Pass its action_key and inputs matching its input_schema, and account_ref when the person chose an account (a ref from the Action's accounts; never invent one). When they can use several and named none, Sanka asks them if their AI client can be asked, else returns ACCOUNT_CHOICE_REQUIRED with the accounts: ask the person by label, never pick, then call again with account_ref. Each completed run costs the Action's Sanka Credits, an empty result too; refusals and failures cost nothing. Tell the person the price the first time in a conversation. The result carries method (filters, the query sent, records scanned, complete, as_of, and the account it read): give it with any number, name the account, and never present a total as complete when method.complete is false. READ_ACTION_CONNECT_REQUIRED or ACCESS_REQUIRED: give the connect link, or offer request_integration_access for a listed account if the person wants it. READ_ACTION_CREDITS_REQUIRED: the Sanka Credits ran out and a workspace admin can add them. READ_ACTION_TOO_BROAD: ask the person to narrow the filter, never estimate. Leave client_key out for a new question; pass the same client_key only to retry a call whose answer you did not get. A refused or failed run can be run again once the person fixes the cause (connects, credits added). Never loop or split a question to get around a limit.",
+    "Run a read Action from list_read_actions on the connected person's HubSpot, Salesforce, Google Calendar or Gmail: with their own login, so that system's permissions decide what they see, or, for HubSpot and Salesforce, with a workspace account an admin granted them. Pass its action_key and inputs matching its input_schema, and account_ref when the person chose an account (a ref from the Action's accounts; never invent one). When they can use several and named none, Sanka returns ACCOUNT_CHOICE_REQUIRED with the accounts (nothing runs): ask the person by label, never pick, then call again with account_ref. Each completed run costs the Action's Sanka Credits, an empty result too; refusals and failures cost nothing. Tell the person the price the first time in a conversation. The result carries method (filters, the query sent, records scanned, complete, as_of, and the account it read): give it with any number, name the account, and never present a total as complete when method.complete is false. READ_ACTION_CONNECT_REQUIRED or ACCESS_REQUIRED: give the connect link, or offer request_integration_access for a listed account if the person wants it. READ_ACTION_CREDITS_REQUIRED: the Sanka Credits ran out and a workspace admin can add them. READ_ACTION_TOO_BROAD: ask the person to narrow the filter, never estimate. Leave client_key out for a new question; pass the same client_key only to retry a call whose answer you did not get. A refused or failed run can be run again once the person fixes the cause (connects, credits added). Never loop or split a question to get around a limit.",
   operation: 'write',
   failureLead: NOTHING_CHARGED,
   httpMethod: 'post',
@@ -557,7 +560,8 @@ export const runReadActionTool = defineReadActionTool({
     try {
       run = await post(accountRef, args?.['remember'] === true);
     } catch (error) {
-      // Several accounts and none named: ask the person when their client can be asked.
+      // Several accounts and none named: ask the person where the client can be asked (only on a
+      // connection that keeps its session; see integration-access-tools.ts), else return the options.
       const failure = readApiFailure(error);
       if (accountRef || failure?.code !== 'ACCOUNT_CHOICE_REQUIRED') throw error;
       const choice = await askForAccount(reqContext, {

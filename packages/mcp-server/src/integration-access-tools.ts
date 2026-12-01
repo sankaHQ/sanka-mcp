@@ -1,9 +1,13 @@
 // Access Control for the workspace's integration accounts (sanka-api
 // docs/specs/integration-access/README.md; contract: umbrella plan/access-control/contract.md).
-// Read Actions and live integration records name the account they read with (`account_ref`). When
-// the person can use several and named none, the API answers 409 ACCOUNT_CHOICE_REQUIRED: a client
-// that declared form elicitation is asked here, and any other gets the options back to ask the
-// person in the conversation. Nothing runs or is charged on any of these refusals.
+// Read Actions, live integration records and integration writes name the account they use
+// (`account_ref`). When the person can use several and named none, the API answers 409
+// ACCOUNT_CHOICE_REQUIRED and nothing runs or is charged. A client that declared form elicitation on
+// a connection that keeps it (stdio, or any transport where one server instance serves the whole
+// session) is asked here and the call is sent again with the answer. The hosted HTTP server keeps no
+// MCP session: every POST gets a new server that never saw the client's initialize, and an
+// elicitation answer would arrive in another POST that no waiting call could receive. So hosted
+// clients always get the options back, to ask the person in the conversation.
 
 import { ApiFailure, envelopeData, readApiFailure, sessionWorkspace } from './desk-tools';
 import { appPathUrl } from './record-url-enrichment';
@@ -49,7 +53,6 @@ export type AccountOption = {
   ref: string;
   label: string;
   kind: string;
-  approval_required: boolean;
 };
 
 const optionList = (value: unknown): AccountOption[] =>
@@ -58,25 +61,36 @@ const optionList = (value: unknown): AccountOption[] =>
     const ref = readString(option?.['ref']);
     if (!option || !ref) return [];
     return [
-      {
-        ref,
-        label: readString(option['label']) ?? ref,
-        kind: readString(option['kind']) ?? 'workspace',
-        approval_required: option['approval_required'] === true,
-      },
+      { ref, label: readString(option['label']) ?? ref, kind: readString(option['kind']) ?? 'workspace' },
     ];
   });
+
+/** The channel id of a workspace account ref (`channel:<id>`), sent as `channel_id` as well. */
+export const channelIdOfRef = (ref: string | undefined): string | undefined =>
+  ref ? /^channel:(.+)$/i.exec(ref.trim())?.[1] : undefined;
 
 const kindLabel = (kind: string): string =>
   kind === 'personal' ? "the person's own login" : "the workspace's account";
 
 const optionLine = (option: AccountOption): string =>
-  `- "${option.label}" (${kindLabel(option.kind)}): account_ref "${option.ref}"${
-    option.approval_required ? '; needs an approver, so a live read cannot use it' : ''
-  }`;
+  `- "${option.label}" (${kindLabel(option.kind)}): account_ref "${option.ref}"`;
+
+/**
+ * The workspace accounts the person could ask an admin for: `requestable`, and the accounts held
+ * back because they need an approver (`not_usable`), which a live call cannot wait for.
+ */
+export const requestableOf = (detailsValue: unknown): { ref: string; label: string }[] => {
+  const details = readRecord(detailsValue) ?? {};
+  const seen = new Set<string>();
+  return [...optionList(details['requestable']), ...optionList(details['not_usable'])].flatMap((item) => {
+    if (seen.has(item.ref)) return [];
+    seen.add(item.ref);
+    return [{ ref: item.ref, label: item.label }];
+  });
+};
 
 export const requestableLines = (details: JsonRecord): string[] =>
-  optionList(details['requestable']).map((item) => `- "${item.label}": account_ref "${item.ref}"`);
+  requestableOf(details).map((item) => `- "${item.label}": account_ref "${item.ref}"`);
 
 export const ASK_ADMIN =
   "ask a workspace admin for one of the workspace's accounts below with request_integration_access, only if the person wants that and with the reason they give";
@@ -94,6 +108,14 @@ export const accountAccessHint = (
   const app = appName(readString(details['app']));
   const options = optionList(details['options']);
   const requestable = requestableLines(details);
+  // Accounts that need an approver are never options: the person can ask an admin for them.
+  const held =
+    requestable.length > 0 ?
+      [
+        `These accounts need an approver, so they cannot be used here; if the person wants one of them, ${ASK_ADMIN}:`,
+        ...requestable,
+      ]
+    : [];
   const reason = readString(details['reason']);
   switch (code) {
     case 'ACCOUNT_CHOICE_REQUIRED':
@@ -102,11 +124,13 @@ export const accountAccessHint = (
           remember ? ', and remember: true if they want it used next time' : ''
         }. Never invent a ref.`,
         ...options.map(optionLine),
+        ...held,
       ].join('\n');
     case 'ACCOUNT_NOT_ALLOWED':
       return [
         `That account_ref is not one this person can use for ${app}. Never invent or guess a ref: use one listed here, or ask the person which account they mean.`,
         ...options.map(optionLine),
+        ...held,
       ].join('\n');
     case 'ACCESS_REQUIRED':
       if (reason === 'needs_approval') {
@@ -116,7 +140,7 @@ export const accountAccessHint = (
         ].join('\n');
       }
       if (reason === 'token_not_allowed') {
-        return `This connection's token may not read the workspace's ${app} accounts (only a workspace admin's may). Tell the person to reconnect Sanka in their AI client, or ask a workspace admin.`;
+        return `This credential may not use the workspace's ${app} accounts: only Sanka's own OAuth sign-in from an AI client, or a workspace admin's token, can. Tell the person so; a workspace admin can do this for them.`;
       }
       return [
         `The person has no ${app} account they may use here. Two ways forward: connect their own ${app} login (Connect link; their own login answers through read Actions, list_read_actions), or ${
@@ -166,7 +190,7 @@ export const askForAccount = async (
               (option) =>
                 `${option.label} (${
                   option.kind === 'personal' ? 'your own login' : "the workspace's account"
-                })${option.approval_required ? ', needs an approver' : ''}`,
+                })`,
             ),
           },
           remember: {
@@ -240,6 +264,7 @@ export const accountAccessErrorResult = (
   const url = connectUrl(readRecord(failure.details)?.['connect_path']);
   const hint = accountAccessHint(failure.code, failure.details, { retryTool, remember });
   const options = accountOptionsOf(failure.details);
+  const requestable = requestableOf(failure.details);
   return {
     content: [
       {
@@ -258,6 +283,7 @@ export const accountAccessErrorResult = (
       message: failure.message,
       details: failure.details ?? {},
       ...(options.length > 0 ? { options } : undefined),
+      ...(requestable.length > 0 ? { requestable } : undefined),
       ...(url ? { connect_url: url } : undefined),
       ctx_id: failure.ctxID,
       retryable: false,
@@ -266,58 +292,152 @@ export const accountAccessErrorResult = (
 };
 
 /**
- * Posts a live read that names its account. When the person can use several and named none, asks
- * them (form elicitation) and posts again with their choice; otherwise an Access Control refusal
- * comes back as `result`. Any other failure is thrown as before.
+ * Runs a live read or write that names its account. When the person can use several and named
+ * none, asks them where the client can be asked (see the top of this file) and runs it again with
+ * their choice; otherwise an Access Control refusal comes back as `result`, with nothing run. Any
+ * other failure is thrown as before. `attempt(ref)` runs the call, with `ref` once one was chosen.
+ * Where the client can be asked, the workspace is read once, before the first attempt, and reused
+ * to save a remembered choice in the workspace the call ran in.
  */
-export const postWithAccountChoice = async (
+export const runWithAccountChoice = async <T>(
   reqContext: McpRequestContext,
   {
-    path,
-    body,
+    attempt,
+    named,
     purpose,
     lead,
     retryTool,
-  }: { path: string; body: JsonRecord; purpose: string; lead: string; retryTool: string },
-): Promise<
-  { payload: JsonRecord; accountRef?: string; remembered?: boolean } | { result: ToolCallResult }
-> => {
-  const post = async (requestBody: JsonRecord) =>
-    (await reqContext.client.post(path, { body: requestBody })) as JsonRecord;
+  }: {
+    attempt: (ref: string | undefined) => Promise<T>;
+    named: boolean;
+    purpose: string;
+    lead: string;
+    retryTool: string;
+  },
+): Promise<{ value: T; accountRef?: string; remembered?: boolean } | { result: ToolCallResult }> => {
+  // Only a client that can be asked can remember a choice: read its workspace before the first
+  // call, so the choice is saved in the workspace the call ran in.
+  const workspace =
+    reqContext.elicit ? await sessionWorkspace(reqContext).catch((): { id?: string } => ({})) : {};
   const refused = (error: unknown): { result: ToolCallResult } => {
     const failure = readApiFailure(error);
     if (!failure || !ACCOUNT_ACCESS_CODES.has(failure.code)) throw error;
     return { result: accountAccessErrorResult(failure, { lead, retryTool, remember: false }) };
   };
   try {
-    return { payload: await post(body) };
+    return { value: await attempt(undefined) };
   } catch (error) {
     const failure = readApiFailure(error);
-    if (failure?.code !== 'ACCOUNT_CHOICE_REQUIRED' || body['account_ref']) return refused(error);
+    if (failure?.code !== 'ACCOUNT_CHOICE_REQUIRED' || named) return refused(error);
     const choice = await askForAccount(reqContext, { details: failure.details, purpose });
     if (!choice) return refused(error);
-    if (choice.action !== 'accept')
+    if (choice.action !== 'accept') {
       return { result: accountChoiceDeclinedResult(choice, failure.details, false) };
+    }
     // As a read Action does, "remember" saves the account once Access Control accepted it, even
     // when the provider then fails.
-    const remember = async () => {
-      if (!choice.remember) return false;
-      const workspace = await sessionWorkspace(reqContext).catch(() => ({ id: undefined }));
-      const app = readString(readRecord(failure.details)?.['app']);
-      return workspace.id ? rememberAccount(reqContext, app, choice.ref, workspace.id) : false;
-    };
-    let payload: JsonRecord;
+    const remember = async () =>
+      choice.remember && workspace.id ?
+        rememberAccount(
+          reqContext,
+          readString(readRecord(failure.details)?.['app']),
+          choice.ref,
+          workspace.id,
+        )
+      : false;
+    let value: T;
     try {
-      payload = await post({ ...body, account_ref: choice.ref });
+      value = await attempt(choice.ref);
     } catch (retryError) {
       const retryFailure = readApiFailure(retryError);
       if (retryFailure && ACCOUNT_ACCESS_CODES.has(retryFailure.code)) return refused(retryError);
       await remember();
       throw retryError;
     }
-    return { payload, accountRef: choice.ref, remembered: await remember() };
+    return { value, accountRef: choice.ref, remembered: await remember() };
   }
 };
+
+/**
+ * Names the workspace account a live call used, from the channel the API reports in its answer
+ * (`channel_id`, `channel_name`); only when the answer names none, from the ref that was sent.
+ */
+export const withAccountLine = (
+  result: ToolCallResult,
+  reported: JsonRecord,
+  { sentRef, remembered }: { sentRef?: string | undefined; remembered?: boolean | undefined },
+): ToolCallResult => {
+  if (result.isError) return result;
+  const channelID = readString(reported['channel_id']);
+  const ref = channelID ? `channel:${channelID}` : sentRef;
+  const name = readString(reported['channel_name']);
+  if (!ref && !name) return result;
+  const line = `Used the workspace's account ${[name, ref ? `(${ref})` : undefined]
+    .filter(Boolean)
+    .join(' ')}: name it in the answer.${remembered ? ' Saved as the account to use next time.' : ''}`;
+  const [first, ...rest] = result.content;
+  return {
+    ...result,
+    content:
+      first?.type === 'text' ? [{ ...first, text: `${first.text}\n${line}` }, ...rest] : result.content,
+    structuredContent: { ...result.structuredContent, ...(ref ? { account_ref: ref } : undefined) },
+  };
+};
+
+/**
+ * Wraps a tool whose call can use a workspace account (an integration list or write): when
+ * `applies(args)`, `account_ref` `channel:<id>` is sent as `channel_id` too (the API takes either;
+ * production before Access Control reads only `channel_id`, and deletes take only `channel_id`),
+ * ACCOUNT_CHOICE_REQUIRED asks the person or returns the options, and the answer names the account
+ * the API reports it used. Nothing runs on a refusal, so running it again after a choice is safe.
+ * These calls use only the workspace's accounts, never a personal login.
+ */
+export const withAccountChoice = (
+  mcpTool: McpTool,
+  { applies, lead }: { applies: (args: JsonRecord) => boolean; lead: string },
+): McpTool => ({
+  ...mcpTool,
+  handler: async ({ reqContext, args }) => {
+    if (!args || !applies(args)) return mcpTool.handler({ reqContext, args });
+    const accountRef = readString(args['account_ref']);
+    const channelID = readString(args['channel_id']);
+    if (accountRef && !channelIdOfRef(accountRef)) {
+      return asErrorResult(
+        `account_ref "${accountRef}" is not a workspace account: this uses the workspace's accounts (channel:<id>), never a personal login. ${lead}.`,
+      );
+    }
+    const argsFor = (ref: string | undefined): JsonRecord => {
+      const chosen = ref ?? accountRef;
+      const channel = ref ? channelIdOfRef(ref) : channelID ?? channelIdOfRef(chosen);
+      return {
+        ...args,
+        ...(chosen ? { account_ref: chosen } : {}),
+        ...(channel ? { channel_id: channel } : {}),
+      };
+    };
+    const run = await runWithAccountChoice(reqContext, {
+      attempt: (ref) => mcpTool.handler({ reqContext, args: argsFor(ref) }),
+      named: Boolean(accountRef || channelID),
+      purpose: `for ${mcpTool.tool.name}`,
+      lead,
+      retryTool: mcpTool.tool.name,
+    });
+    if ('result' in run) return run.result;
+    return withAccountLine(run.value, readRecord(run.value.structuredContent) ?? {}, {
+      sentRef: run.accountRef ?? accountRef,
+      remembered: run.remembered,
+    });
+  },
+});
+
+const WRITE_TARGETS = new Set(['integration', 'both']);
+
+/** An integration write (target integration or both on companies, contacts and deals). */
+export const withIntegrationWriteAccountChoice = (mcpTool: McpTool): McpTool =>
+  withAccountChoice(mcpTool, {
+    applies: (args) => WRITE_TARGETS.has(readString(args['target'])?.toLowerCase() ?? ''),
+    lead: 'Nothing was written',
+  });
 
 const REQUEST_HINTS: Record<string, string> = {
   INTEGRATION_ACCOUNT_NOT_FOUND:

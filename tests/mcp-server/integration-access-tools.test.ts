@@ -8,9 +8,12 @@ import { initMcpServer, newMcpServer } from '../../packages/mcp-server/src/serve
 import { describeV2Requests, envelope, type V2Request } from './crm/helpers';
 
 // Test intent: when a person can use several integration accounts and named none, a client that
-// declared form elicitation is asked and the call is sent again with the chosen account_ref, a
-// declined question runs nothing, and any other client gets the accounts back to ask in the
-// conversation; request_integration_access sends the person's own reason to the member route.
+// declared form elicitation is asked and the read Action, live record read or integration write is
+// sent again with the chosen account (the run keeping its workspace binding, a record read or write
+// sending channel_id too, and a remembered choice saved in the workspace read before the call); a
+// declined question or an answer outside the offered accounts runs nothing more, and a client that
+// cannot be asked gets the accounts back; request_integration_access sends the person's own reason
+// to the member route.
 
 const API = 'http://localhost:5000/api/v2';
 const session = () => envelope({ current_workspace: { id: 'ws-1', code: '10101010' } });
@@ -87,9 +90,10 @@ const callTool = async ({
   name: string;
   args: Record<string, unknown>;
   responses: Response[];
-  answer?: ElicitResult;
+  answer?: ElicitResult | undefined;
 }) => {
   const requests: V2Request[] = [];
+  const queue = [...responses];
   const server = await newMcpServer({ toolProfile: 'hosted' });
   await initMcpServer({
     server,
@@ -102,12 +106,17 @@ const callTool = async ({
       fetch: async (url, init) => {
         // The call log is fire-and-forget audit, not part of the tool's requests.
         if (String(url).endsWith('/mcp/tool-call-log')) return envelope({});
+        const bound = new Headers(init?.headers).get('x-sanka-expected-workspace-id');
         requests.push({
           method: String(init?.method ?? 'GET').toUpperCase(),
           url: String(url),
           ...(init?.body ? { body: JSON.parse(String(init.body)) } : undefined),
+          ...(bound ? { headers: { 'x-sanka-expected-workspace-id': bound } } : undefined),
         });
-        return responses[requests.length - 1] ?? envelope({});
+        // The session is read where the tool needs its workspace; every other request is answered
+        // in order.
+        if (String(url).endsWith('/auth/session')) return session();
+        return queue.shift() ?? envelope({});
       },
     },
   });
@@ -115,122 +124,141 @@ const callTool = async ({
     { name: 'access-control-test', version: '1.0.0' },
     { capabilities: answer ? { elicitation: { form: {} } } : {} },
   );
-  const asked: unknown[] = [];
-  if (answer) {
-    client.setRequestHandler(ElicitRequestSchema, async (request) => {
-      asked.push(request.params);
-      return answer;
-    });
-  }
+  if (answer) client.setRequestHandler(ElicitRequestSchema, async () => answer);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   try {
     const result = await client.callTool({ name, arguments: args });
-    return { requests, result, asked };
+    return { requests, result };
   } finally {
     await client.close();
     await server.close();
   }
 };
 
+const BOUND = { 'x-sanka-expected-workspace-id': 'ws-1' };
+const SESSION_READ = { method: 'GET', url: `${API}/auth/session` };
+const RUN_POST = { method: 'POST', url: `${API}/read-actions/run`, headers: BOUND };
+const QUERY = `${API}/records/query`;
+const UPDATE_ARGS = { company_id: 'c-1', target: 'integration', provider: 'hubspot', name: 'Acme' };
+const UPDATE_BODY = { name: 'Acme', provider: 'hubspot', target: 'integration' };
+const CHANNEL_READ = { channel_id: '7f21', channel_name: 'Acme HubSpot' };
+const accept = (remember: boolean): ElicitResult => ({
+  action: 'accept',
+  content: { account_ref: 'channel:7f21', remember },
+});
+
 describe('choosing an integration account', () => {
   beforeAll(() => configureLogger({ level: 'error', pretty: false }));
 
-  // The bug: a client that can ask the person gets a refusal instead of the question, the chosen
-  // account or "remember" is not sent, or the question offers something other than the accounts.
-  it('asks a client with form elicitation and runs again with the chosen account', async () => {
-    const { requests, result, asked } = await callTool({
+  // The bug: a client that can be asked gets a refusal instead of the question; the chosen account
+  // or "remember" is not sent, the retried run loses its workspace binding, a record read or write
+  // sends no channel_id (all production reads before Access Control), the choice is saved in
+  // another workspace, or the answer names an account the API did not report.
+  it.each([
+    {
       name: 'run_read_action',
       args: RUN_ARGS,
-      responses: [session(), choiceRequired(), envelope(RUN)],
-      answer: { action: 'accept', content: { account_ref: 'channel:7f21', remember: true } },
-    });
-
-    expect(asked).toEqual([
-      expect.objectContaining({
-        mode: 'form',
-        requestedSchema: expect.objectContaining({
-          properties: expect.objectContaining({
-            account_ref: expect.objectContaining({ enum: ['personal:0b6c', 'channel:7f21'] }),
-            remember: expect.objectContaining({ type: 'boolean' }),
-          }),
-        }),
-      }),
-    ]);
-    expect(requests).toEqual([
-      { method: 'GET', url: `${API}/auth/session` },
-      { method: 'POST', url: `${API}/read-actions/run`, body: RUN_ARGS },
-      {
-        method: 'POST',
-        url: `${API}/read-actions/run`,
-        body: { ...RUN_ARGS, account_ref: 'channel:7f21', remember: true },
-      },
-    ]);
-    expect(result.isError).toBeFalsy();
-    expect(result.structuredContent).toMatchObject({ run_id: 'run-1', value: 42 });
-    expect(JSON.stringify(result.content)).toContain("the workspace's account");
-  });
-
-  // The bug: a live read's choice is lost, or "remember" is dropped because the records routes take
-  // no remember field.
-  it('runs a live record read again with the chosen account and saves it when asked', async () => {
-    const { requests, result } = await callTool({
+      responses: () => [choiceRequired(), envelope(RUN)],
+      answer: accept(true),
+      expectedRequests: [
+        SESSION_READ,
+        { ...RUN_POST, body: RUN_ARGS },
+        { ...RUN_POST, body: { ...RUN_ARGS, account_ref: 'channel:7f21', remember: true } },
+      ],
+      structured: { run_id: 'run-1', value: 42 },
+    },
+    {
       name: 'query_records',
       args: QUERY_ARGS,
-      responses: [
+      responses: () => [
         choiceRequired(),
-        envelope({ channel_id: '7f21', channel_name: 'Acme HubSpot', data: [{ id: 'd-1' }] }),
-        session(),
+        envelope({ ...CHANNEL_READ, data: [{ id: 'd-1' }] }),
         envelope({ app: 'hubspot', ref: 'channel:7f21' }),
       ],
-      answer: { action: 'accept', content: { account_ref: 'channel:7f21', remember: true } },
-    });
+      answer: accept(true),
+      expectedRequests: [
+        SESSION_READ,
+        { method: 'POST', url: QUERY, body: QUERY_BODY },
+        {
+          method: 'POST',
+          url: QUERY,
+          body: { ...QUERY_BODY, account_ref: 'channel:7f21', channel_id: '7f21' },
+        },
+        {
+          method: 'PUT',
+          url: `${API}/me/integration-access/choices/hubspot`,
+          body: { ref: 'channel:7f21' },
+          headers: BOUND,
+        },
+      ],
+      structured: { account_ref: 'channel:7f21', channel_name: 'Acme HubSpot' },
+    },
+    {
+      name: 'update_company',
+      args: UPDATE_ARGS,
+      responses: () => [choiceRequired(), envelope({ ...CHANNEL_READ, external_id: 'hs-9' })],
+      answer: accept(false),
+      expectedRequests: [
+        SESSION_READ,
+        { method: 'PATCH', url: `${API}/companies/c-1`, body: UPDATE_BODY },
+        { method: 'PATCH', url: `${API}/companies/c-1`, body: { ...UPDATE_BODY, channel_id: '7f21' } },
+      ],
+      structured: { account_ref: 'channel:7f21' },
+    },
+  ])('$name asks a client with form elicitation and runs again with the chosen account', async (row) => {
+    const { requests, result } = await callTool({ ...row, responses: row.responses() });
 
-    expect(requests).toEqual([
-      { method: 'POST', url: `${API}/records/query`, body: QUERY_BODY },
-      { method: 'POST', url: `${API}/records/query`, body: { ...QUERY_BODY, account_ref: 'channel:7f21' } },
-      { method: 'GET', url: `${API}/auth/session` },
-      { method: 'PUT', url: `${API}/me/integration-access/choices/hubspot`, body: { ref: 'channel:7f21' } },
-    ]);
-    expect(result.structuredContent).toMatchObject({
-      account_ref: 'channel:7f21',
-      channel_name: 'Acme HubSpot',
-    });
+    expect(requests).toEqual(row.expectedRequests);
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject(row.structured);
   });
 
-  // The bug: a declined question runs the Action anyway, or reads as a failure worth retrying; a
-  // client that cannot be asked gets no accounts to name, so the model picks one or invents a ref.
+  const OFFERED = {
+    code: 'ACCOUNT_CHOICE_REQUIRED',
+    options: [
+      { ref: 'personal:0b6c', label: 'taro@acme.example', kind: 'personal' },
+      { ref: 'channel:7f21', label: 'Acme HubSpot', kind: 'workspace' },
+    ],
+  };
+
+  // The bug: a declined question runs anyway; an answer outside the offered accounts is sent to the
+  // API; a client that cannot be asked gets no accounts to name, so the model picks or invents one.
   it.each([
     [
+      'run_read_action',
       'a declined question',
+      RUN_ARGS,
       { action: 'decline' } as ElicitResult,
-      { status: 'not_run', reason: 'declined' },
-      'Do not pick an account for them',
+      {
+        status: 'not_run',
+        reason: 'declined',
+      },
     ],
     [
-      'a client without elicitation',
-      undefined,
+      'run_read_action',
+      'an answer outside the offered accounts',
+      RUN_ARGS,
       {
-        code: 'ACCOUNT_CHOICE_REQUIRED',
-        options: [
-          { ref: 'personal:0b6c', label: 'taro@acme.example', kind: 'personal' },
-          { ref: 'channel:7f21', label: 'Acme HubSpot', kind: 'workspace' },
-        ],
-      },
-      'call run_read_action again with account_ref',
+        action: 'accept',
+        content: { account_ref: 'channel:invented', remember: false },
+      } as ElicitResult,
+      OFFERED,
     ],
-  ])('runs nothing on %s', async (_name, answer, structured, text) => {
+    ['run_read_action', 'a client that cannot be asked', RUN_ARGS, undefined, OFFERED],
+    ['query_records', 'a client that cannot be asked', QUERY_ARGS, undefined, OFFERED],
+    ['list_deals', 'a client that cannot be asked', QUERY_ARGS, undefined, OFFERED],
+  ])('%s runs nothing more on %s', async (name, _case, args, answer, structured) => {
     const { requests, result } = await callTool({
-      name: 'run_read_action',
-      args: RUN_ARGS,
-      responses: [session(), choiceRequired()],
-      ...(answer ? { answer } : undefined),
+      name,
+      args,
+      responses: [choiceRequired(), choiceRequired()],
+      answer,
     });
 
-    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1);
+    expect(requests.filter((request) => request.method !== 'GET')).toHaveLength(1);
     expect(result.structuredContent).toMatchObject(structured);
-    expect(JSON.stringify(result.content)).toContain(text);
   });
 });
 

@@ -24,7 +24,13 @@ import {
 } from './tool-factories';
 import { asBinaryDownloadResult, asErrorResult, McpRequestContext, McpTool, ToolCallResult } from './types';
 import { requireAuthentication, resolveMissingScopes } from './tool-auth';
-import { postWithAccountChoice } from './integration-access-tools';
+import {
+  channelIdOfRef,
+  runWithAccountChoice,
+  withAccountChoice,
+  withAccountLine,
+  withIntegrationWriteAccountChoice,
+} from './integration-access-tools';
 import { DEFAULT_CONNECT_SANKA_SCOPES } from './tool-scope-requirements';
 
 const LABEL_LANGUAGE_DESCRIPTION = 'Optional language for the labels in the result, for example ja or en.';
@@ -100,7 +106,12 @@ const COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES = {
   channel_id: {
     type: 'string',
     description:
-      'Optional integration channel UUID. Pass this when a workspace has more than one channel for the provider.',
+      'Optional integration channel UUID: the same as account_ref "channel:<id>". Prefer account_ref.',
+  },
+  account_ref: {
+    type: 'string',
+    description:
+      'With target="integration" or "both": the workspace account to write with, "channel:<id>", from the options Sanka returned (ACCOUNT_CHOICE_REQUIRED) as the person chose it. Leave it out to use the only account the person may use or their saved choice. Never invent one.',
   },
   external_object_type: {
     type: 'string',
@@ -131,6 +142,7 @@ const RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES = {
   target: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.target,
   provider: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.provider,
   channel_id: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.channel_id,
+  account_ref: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.account_ref,
   external_object_type: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.external_object_type,
   dry_run: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.dry_run,
   confirm: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.confirm,
@@ -10889,8 +10901,9 @@ const buildRecordQueryBody = (args: Record<string, unknown> | undefined) => {
   const objectType = readString(args?.['object_type']);
   const scope = readString(args?.['scope'] ?? args?.['source']);
   const provider = readString(args?.['provider']);
-  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
   const accountRef = readString(args?.['account_ref'] ?? args?.['accountRef']);
+  // A workspace account ref is sent as channel_id too: production before Access Control reads only it.
+  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']) ?? channelIdOfRef(accountRef);
   const externalObjectType = readCustomObjectIdentifier(args);
   const body: Record<string, unknown> = {
     ...(objectType ? { object_type: objectType } : undefined),
@@ -10948,8 +10961,9 @@ const buildRecordAggregateBody = (args: Record<string, unknown> | undefined) => 
   const objectType = readString(args?.['object_type']);
   const scope = readString(args?.['scope'] ?? args?.['source']);
   const provider = readString(args?.['provider']);
-  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
   const accountRef = readString(args?.['account_ref'] ?? args?.['accountRef']);
+  // A workspace account ref is sent as channel_id too: production before Access Control reads only it.
+  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']) ?? channelIdOfRef(accountRef);
   const externalObjectType = readCustomObjectIdentifier(args);
   const filters = buildRecordFilters(args?.['filters']);
   const mode = readString(args?.['mode']);
@@ -11058,31 +11072,72 @@ const isIntegrationRecordRead = (body: Record<string, unknown>): boolean =>
   readLowerString(body['scope']) === 'integration' ||
   Boolean(body['provider'] || body['channel_id'] || body['account_ref']);
 
-// Names the workspace account a live read used, so the answer can say whose data it is.
-const withIntegrationAccountLine = (
-  result: ToolCallResult,
-  payload: Record<string, unknown>,
-  body: Record<string, unknown>,
-  read: { accountRef?: string; remembered?: boolean },
-): ToolCallResult => {
-  if (!isIntegrationRecordRead(body) || result.isError) return result;
-  const name = readString(payload['channel_name']) ?? readString(payload['channel_id']);
-  const ref = read.accountRef ?? readString(body['account_ref']);
-  if (!name && !ref) return result;
-  const line = `Read live with the workspace's account ${[name, ref ? `(${ref})` : undefined]
-    .filter(Boolean)
-    .join(' ')}: name it in the answer.${read.remembered ? ' Saved as the account to use next time.' : ''}`;
-  const [first, ...rest] = result.content;
+const withChannelOf = (ref: string): Record<string, unknown> => {
+  const channelID = channelIdOfRef(ref);
+  return channelID ? { channel_id: channelID } : {};
+};
+
+// list_companies and list_deals read live integration rows through query_records' route.
+// Malformed filters are left to the tool's own validation, which refuses them before any request.
+const integrationListApplies = (args: Record<string, unknown>): boolean => {
+  try {
+    return isIntegrationRecordRead(buildRecordQueryBody(args));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Posts a record read. A live integration read names the workspace account it reads, so it goes
+ * through Access Control's choice (ask or return the options) and names the account the answer
+ * came from; a Sanka read posts as before.
+ */
+const postRecordRead = async (
+  reqContext: McpRequestContext,
+  {
+    path,
+    body,
+    verb,
+    retryTool,
+  }: { path: string; body: Record<string, unknown>; verb: string; retryTool: string },
+): Promise<
+  { raw: Record<string, unknown>; accountRef?: string; remembered?: boolean } | { result: ToolCallResult }
+> => {
+  const post = async (requestBody: Record<string, unknown>) =>
+    (await reqContext.client.post(path, { body: requestBody })) as Record<string, unknown>;
+  if (!isIntegrationRecordRead(body)) return { raw: await post(body) };
+  const read = await runWithAccountChoice(reqContext, {
+    attempt: (ref) => post(ref ? { ...body, account_ref: ref, ...withChannelOf(ref) } : body),
+    named: Boolean(body['account_ref'] || body['channel_id']),
+    purpose: liveReadPurpose(verb, body),
+    lead: verb === 'count' ? 'Nothing was counted' : 'Nothing was read',
+    retryTool,
+  });
+  if ('result' in read) return read;
   return {
-    ...result,
-    content:
-      first?.type === 'text' ? [{ ...first, text: `${first.text}\n${line}` }, ...rest] : [...result.content],
-    structuredContent: {
-      ...result.structuredContent,
-      ...(ref ? { account_ref: ref } : undefined),
-    },
+    raw: read.value,
+    ...(read.accountRef ? { accountRef: read.accountRef } : {}),
+    remembered: read.remembered === true,
   };
 };
+
+// The channel the API reports a live read used, from its answer (not from the request).
+const reportedChannel = (raw: Record<string, unknown>): Record<string, unknown> => {
+  const data = readRecord(unwrapV2EnvelopeRecord(raw)?.data) ?? readRecord(raw) ?? {};
+  return { channel_id: data['channel_id'], channel_name: data['channel_name'] };
+};
+
+const withRecordAccountLine = (
+  result: ToolCallResult,
+  body: Record<string, unknown>,
+  read: { raw: Record<string, unknown>; accountRef?: string; remembered?: boolean },
+): ToolCallResult =>
+  isIntegrationRecordRead(body) ?
+    withAccountLine(result, reportedChannel(read.raw), {
+      sentRef: read.accountRef ?? readString(body['account_ref']),
+      remembered: read.remembered,
+    })
+  : result;
 
 const normalizeRecordMergePayload = (payload: Record<string, unknown>): Record<string, unknown> => {
   const envelope = unwrapV2EnvelopeRecord(payload);
@@ -17198,16 +17253,18 @@ export const crmQueryRecordsTool: McpTool = {
       return asErrorResult('`object_type` is required.');
     }
 
-    const read = await postWithAccountChoice(reqContext, {
+    const read = await postRecordRead(reqContext, {
       path: RECORD_QUERY_PATH,
       body,
-      purpose: liveReadPurpose('read', body),
-      lead: 'Nothing was read',
+      verb: 'read',
       retryTool: 'query_records',
     });
     if ('result' in read) return read.result;
-    const payload = normalizeRecordQueryPayload(read.payload, body);
-    return withIntegrationAccountLine(buildRecordQueryResult(payload), payload, body, read);
+    return withRecordAccountLine(
+      buildRecordQueryResult(normalizeRecordQueryPayload(read.raw, body)),
+      body,
+      read,
+    );
   },
 };
 
@@ -17254,16 +17311,18 @@ export const crmAggregateRecordsTool: McpTool = {
       return asErrorResult('`object_type` is required.');
     }
 
-    const read = await postWithAccountChoice(reqContext, {
+    const read = await postRecordRead(reqContext, {
       path: RECORD_AGGREGATE_PATH,
       body,
-      purpose: liveReadPurpose('count', body),
-      lead: 'Nothing was counted',
+      verb: 'count',
       retryTool: 'aggregate_records',
     });
     if ('result' in read) return read.result;
-    const payload = normalizeRecordAggregatePayload(read.payload, body);
-    return withIntegrationAccountLine(buildRecordAggregateResult(payload), payload, body, read);
+    return withRecordAccountLine(
+      buildRecordAggregateResult(normalizeRecordAggregatePayload(read.raw, body)),
+      body,
+      read,
+    );
   },
 };
 
@@ -17743,7 +17802,7 @@ export const crmDeleteAssociationTool: McpTool = {
   },
 };
 
-export const crmListCompaniesTool: McpTool = defineListTool({
+const baseListCompaniesTool: McpTool = defineListTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'get',
@@ -17769,6 +17828,11 @@ export const crmListCompaniesTool: McpTool = defineListTool({
   },
 });
 
+export const crmListCompaniesTool: McpTool = withAccountChoice(baseListCompaniesTool, {
+  applies: integrationListApplies,
+  lead: 'Nothing was read',
+});
+
 export const crmGetCompanyTool: McpTool = defineDetailTool({
   resource: 'companies',
   tags: ['crm'],
@@ -17791,7 +17855,7 @@ export const crmGetCompanyTool: McpTool = defineDetailTool({
     reqContext.client.public.companies.retrieve(id, params, undefined),
 });
 
-export const crmCreateCompanyTool: McpTool = defineMutationTool({
+const baseCreateCompanyTool: McpTool = defineMutationTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'post',
@@ -17810,7 +17874,9 @@ export const crmCreateCompanyTool: McpTool = defineMutationTool({
     reqContext.client.public.companies.create(buildCompanyMutationBody(args), undefined),
 });
 
-export const crmUpdateCompanyTool: McpTool = defineMutationTool({
+export const crmCreateCompanyTool: McpTool = withIntegrationWriteAccountChoice(baseCreateCompanyTool);
+
+const baseUpdateCompanyTool: McpTool = defineMutationTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'patch',
@@ -17831,7 +17897,9 @@ export const crmUpdateCompanyTool: McpTool = defineMutationTool({
     reqContext.client.public.companies.update(id, buildCompanyMutationBody(args), undefined),
 });
 
-export const crmDeleteCompanyTool: McpTool = defineMutationTool({
+export const crmUpdateCompanyTool: McpTool = withIntegrationWriteAccountChoice(baseUpdateCompanyTool);
+
+const baseDeleteCompanyTool: McpTool = defineMutationTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'delete',
@@ -17853,6 +17921,8 @@ export const crmDeleteCompanyTool: McpTool = defineMutationTool({
   },
   execute: ({ reqContext, id, params }) => reqContext.client.public.companies.delete(id, params, undefined),
 });
+
+export const crmDeleteCompanyTool: McpTool = withIntegrationWriteAccountChoice(baseDeleteCompanyTool);
 
 export const crmListContactsTool: McpTool = defineListTool({
   resource: 'contacts',
@@ -17892,7 +17962,7 @@ export const crmGetContactTool: McpTool = defineDetailTool({
   retrieve: ({ reqContext, id, params }) => reqContext.client.public.contacts.retrieve(id, params, undefined),
 });
 
-export const crmCreateContactTool: McpTool = defineMutationTool({
+const baseCreateContactTool: McpTool = defineMutationTool({
   resource: 'contacts',
   tags: ['crm'],
   httpMethod: 'post',
@@ -17911,7 +17981,9 @@ export const crmCreateContactTool: McpTool = defineMutationTool({
     reqContext.client.public.contacts.create(buildContactMutationBody(args), undefined),
 });
 
-export const crmUpdateContactTool: McpTool = defineMutationTool({
+export const crmCreateContactTool: McpTool = withIntegrationWriteAccountChoice(baseCreateContactTool);
+
+const baseUpdateContactTool: McpTool = defineMutationTool({
   resource: 'contacts',
   tags: ['crm'],
   httpMethod: 'patch',
@@ -17931,7 +18003,9 @@ export const crmUpdateContactTool: McpTool = defineMutationTool({
     reqContext.client.public.contacts.update(id, buildContactMutationBody(args), undefined),
 });
 
-export const crmDeleteContactTool: McpTool = defineMutationTool({
+export const crmUpdateContactTool: McpTool = withIntegrationWriteAccountChoice(baseUpdateContactTool);
+
+const baseDeleteContactTool: McpTool = defineMutationTool({
   resource: 'contacts',
   tags: ['crm'],
   httpMethod: 'delete',
@@ -17952,6 +18026,8 @@ export const crmDeleteContactTool: McpTool = defineMutationTool({
   },
   execute: ({ reqContext, id, params }) => reqContext.client.public.contacts.delete(id, params, undefined),
 });
+
+export const crmDeleteContactTool: McpTool = withIntegrationWriteAccountChoice(baseDeleteContactTool);
 
 export const crmListContractsTool: McpTool = {
   metadata: {
@@ -20527,7 +20603,7 @@ export const crmGenerateIncentivePaymentNoticeTool: McpTool = {
   },
 };
 
-export const crmListDealsTool: McpTool = {
+const baseListDealsTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'read',
@@ -20604,6 +20680,11 @@ export const crmListDealsTool: McpTool = {
     });
   },
 };
+
+export const crmListDealsTool: McpTool = withAccountChoice(baseListDealsTool, {
+  applies: integrationListApplies,
+  lead: 'Nothing was read',
+});
 
 export const crmGetDealTool: McpTool = {
   metadata: {
@@ -21247,7 +21328,7 @@ export const crmSyncPipelineSnapshotHubSpotPropertiesTool: McpTool = {
   },
 };
 
-export const crmCreateDealTool: McpTool = {
+const baseCreateDealTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'write',
@@ -21306,7 +21387,9 @@ export const crmCreateDealTool: McpTool = {
   },
 };
 
-export const crmUpdateDealTool: McpTool = {
+export const crmCreateDealTool: McpTool = withIntegrationWriteAccountChoice(baseCreateDealTool);
+
+const baseUpdateDealTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'write',
@@ -21376,7 +21459,9 @@ export const crmUpdateDealTool: McpTool = {
   },
 };
 
-export const crmDeleteDealTool: McpTool = {
+export const crmUpdateDealTool: McpTool = withIntegrationWriteAccountChoice(baseUpdateDealTool);
+
+const baseDeleteDealTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'write',
@@ -21436,6 +21521,8 @@ export const crmDeleteDealTool: McpTool = {
     };
   },
 };
+
+export const crmDeleteDealTool: McpTool = withIntegrationWriteAccountChoice(baseDeleteDealTool);
 
 export const crmListOrdersTool: McpTool = {
   metadata: {
