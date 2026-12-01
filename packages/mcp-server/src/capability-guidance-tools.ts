@@ -7,10 +7,11 @@ import {
 } from './desk-tools';
 import { SHARED_WORKFLOW_GUIDANCE } from './instructions';
 import { ACCOUNT_CALENDAR_TOOL_NAMES } from './account-calendar-tools';
+import { REQUEST_INTEGRATION_ACCESS_TOOL_NAME } from './integration-access-tools';
 import { READ_ACTION_TOOL_NAMES } from './read-action-tools';
 import { McpTool, ToolCallResult } from './types';
 
-const CAPABILITY_GUIDANCE_VERSION = '2026-11-24.desk-google-actions.v1';
+const CAPABILITY_GUIDANCE_VERSION = '2026-12-01.integration-access.v1';
 
 // "presentation scheduled" is a HubSpot deal stage, not a deck.
 const PRESENTATION_INTENT = /\b(?:presentations?(?! ?scheduled)|slides?|decks?|power ?points?|pptx)\b/;
@@ -779,13 +780,13 @@ const readActionGuidance = (): Record<string, unknown> => ({
   capability_version: CAPABILITY_GUIDANCE_VERSION,
   intent_family: 'crm_read_actions',
   supported: true,
-  recommended_tools: [...READ_ACTION_TOOL_NAMES],
+  recommended_tools: [...READ_ACTION_TOOL_NAMES, REQUEST_INTEGRATION_ACCESS_TOOL_NAME],
   route:
-    "Searches, counts and totals in the person's own HubSpot or Salesforce (deals, opportunities, contacts, companies, accounts, leads; totals by stage, owner or month) are read Actions. Call list_read_actions, pick the Action for that CRM and kind (search or aggregate), then call run_read_action with inputs matching its input_schema. Results are what the person's own CRM login can see, so a rep, a manager and an executive get different rows: say so when it matters. Give the method (filters, records scanned) with any number, and never present a total as complete when the result marks it incomplete (method.complete false). Sanka's own records keep query_records and aggregate_records.",
+    "Searches, counts and totals in the person's HubSpot or Salesforce (deals, opportunities, contacts, companies, accounts, leads; totals by stage, owner or month) are read Actions. Call list_read_actions, pick the Action for that CRM and kind (search or aggregate), then call run_read_action with inputs matching its input_schema. An Action reads with one of its accounts: the person's own CRM login (what that login can see, so a rep, a manager and an executive get different rows) or a workspace account an admin granted them (everything that connection can see). Every answer names the account it read. With several accounts and none used by default, ask the person which one by label (\"my own\" means their own login) and pass its account_ref; never pick for them and never invent a ref. When Sanka returns ACCOUNT_CHOICE_REQUIRED, do the same with its options. Give the method (filters, records scanned) with any number, and never present a total as complete when the result marks it incomplete (method.complete false). Sanka's own records keep query_records and aggregate_records.",
   billing_policy:
     "Each completed run costs the Action's listed Sanka Credits, an empty result too; listing Actions and reading runs are free, and refusals and failures cost nothing. Tell the person the price the first time in a conversation. Leave client_key out for a new question (asking again later reads the CRM again); reuse a client_key only to retry a call whose answer you did not get, which returns the first run without charging again.",
   mutation_policy:
-    "These tools change nothing in the CRM. On READ_ACTION_CONNECT_REQUIRED tell the person to connect their own login (or, for Gmail, give read access) under Personal integrations and give connect_url. On READ_ACTION_CREDITS_REQUIRED say the Sanka Credits ran out and a workspace admin can add them. On READ_ACTION_TOO_BROAD ask the person to narrow the filter; never estimate. On READ_ACTION_DAILY_LIMIT say it lifts the next day. Never loop or split a question to get around a limit. On FEATURE_DISABLED read Actions are off in this workspace: for HubSpot or Salesforce use query_records or aggregate_records with scope=integration and say the data comes from the workspace's connection, not the person's own login; there is no fallback for the person's own calendar or Gmail.",
+    "These tools change nothing in the CRM. On READ_ACTION_CONNECT_REQUIRED or ACCESS_REQUIRED offer the two ways forward: connect their own login under Personal integrations (give connect_url as a plain link), or ask an admin for one of the workspace accounts in requestable with request_integration_access, only when the person asks, with their own reason. Accounts that need an approver are never offered as choices: a run cannot wait for an approver, so they are listed in requestable. On ACCOUNT_NOT_ALLOWED use only a ref from the accounts listed. On READ_ACTION_CREDITS_REQUIRED say the Sanka Credits ran out and a workspace admin can add them. On READ_ACTION_TOO_BROAD ask the person to narrow the filter; never estimate. On READ_ACTION_DAILY_LIMIT say it lifts the next day. Never loop or split a question to get around a limit. On FEATURE_DISABLED say read Actions are not available in this workspace and a workspace admin can ask Sanka to turn them on; do not answer from the workspace's connection instead.",
   fallback_when_missing:
     'If these tools are not visible in this client session, say the Sanka MCP tool catalog or plugin may be stale and ask the user to reconnect the Sanka plugin or start a fresh session.',
 });
@@ -872,7 +873,7 @@ const googleReadActionGuidance = (): Record<string, unknown> => ({
   billing_policy:
     "Each completed run costs the Action's listed Sanka Credits, an empty result too; listing Actions and reading runs are free, and refusals and failures cost nothing. Tell the person the price the first time in a conversation.",
   mutation_policy:
-    'These tools change nothing in Google. On READ_ACTION_CONNECT_REQUIRED tell the person to connect their own Google Calendar or Gmail under Personal integrations and give connect_url; for Gmail with details.reason read_access_required, they must give Sanka read access to Gmail there (a Gmail connection only sends by default). On READ_ACTION_TOO_BROAD ask for a shorter range. Never loop or split a question to get around a limit.',
+    "These tools change nothing in Google. They read only the person's own Google login, never a workspace account. On READ_ACTION_CONNECT_REQUIRED tell the person to connect their own Google Calendar or Gmail under Personal integrations and give connect_url; for Gmail with details.reason read_access_required, they must give Sanka read access to Gmail there (a Gmail connection only sends by default). With two connected logins and none chosen, ask the person which one by label and pass its account_ref; never pick. Name the login an answer read. On READ_ACTION_TOO_BROAD ask for a shorter range. On FEATURE_DISABLED say read Actions are not available in this workspace and a workspace admin can ask Sanka to turn them on. Never loop or split a question to get around a limit.",
   fallback_when_missing:
     'If these tools are not visible in this client session, say the Sanka MCP tool catalog or plugin may be stale and ask the user to reconnect the Sanka plugin or start a fresh session.',
 });

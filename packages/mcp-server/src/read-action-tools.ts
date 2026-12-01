@@ -1,11 +1,22 @@
-// Hand-written tools for read Actions: searches and totals in the connected person's own HubSpot
-// or Salesforce, read with their own login from Personal integrations, so the CRM's own
-// permissions decide which rows they see (sanka-api docs/specs/read-actions/README.md §7). Each
-// completed run costs Sanka Credits; listing Actions and reading a run are free. The routes sit
-// outside the public developer OpenAPI contract, so the handlers call raw client paths.
+// Hand-written tools for read Actions: searches and totals in the connected person's HubSpot or
+// Salesforce, read with their own login from Personal integrations (so the CRM's own permissions
+// decide which rows they see) or with a workspace account an admin granted them, and their own
+// Google Calendar and Gmail (sanka-api docs/specs/read-actions/README.md §3, §7). Each completed run
+// costs Sanka Credits; listing Actions and reading a run are free. The routes sit outside the
+// public developer OpenAPI contract, so the handlers call raw client paths.
 
 import { envelopeData, readApiFailure, sessionWorkspace } from './desk-tools';
-import { appPathUrl } from './record-url-enrichment';
+import {
+  accountAccessHint,
+  accountChoiceDeclinedResult,
+  accountOptionsOf,
+  appName,
+  ASK_ADMIN,
+  askForAccount,
+  connectUrl,
+  requestableLines,
+  requestableOf,
+} from './integration-access-tools';
 import { readRecord, readString } from './tool-factories';
 import { requireAuthentication } from './tool-auth';
 import { asErrorResult, McpRequestContext, McpTool, ToolCallResult } from './types';
@@ -28,8 +39,6 @@ const NO_RETRY = 'Do not repeat the call or split the question to get around it.
 
 // What the model should do next. Every code here is final for this call: a retry changes nothing.
 const ERROR_HINTS: Record<string, string> = {
-  READ_ACTION_CONNECT_REQUIRED:
-    "This reads the person's own HubSpot, Salesforce or Google login, never the workspace's connection, and they have not connected theirs (or, for Gmail, not given read access). Tell them to connect it under Personal integrations in their Sanka account settings (connect_url), then ask again.",
   READ_ACTION_CREDITS_REQUIRED:
     "The workspace's Sanka Credits ran out (details give the credits required and available). Tell the person a workspace admin can add Sanka Credits; run it again after that.",
   READ_ACTION_TOO_BROAD: `More records match than can be counted completely. Ask the person to narrow the filter (a date range, stage, owner or pipeline) and run again; never estimate the total. ${NO_RETRY}`,
@@ -43,18 +52,31 @@ const ERROR_HINTS: Record<string, string> = {
   READ_ACTION_PROVIDER_ERROR:
     'The CRM refused or failed the request with the message above. Tell the person; if it names a field, fix the filter, otherwise try later.',
   FEATURE_DISABLED:
-    "Read Actions are not available in this workspace yet: a workspace admin can ask Sanka to turn them on. For a HubSpot or Salesforce question, answer as before with query_records or aggregate_records (scope=integration) and say the data comes from the workspace's connection, not the person's own login. There is no other way to read the person's own calendar or Gmail.",
+    "Read Actions are not available in this workspace: a workspace admin can ask Sanka to turn them on. Tell the person so, and do not answer from another tool's data instead.",
   WORKSPACE_CONTEXT_MISMATCH:
     'The connection changed workspace. Check current_workspace, then ask again in the intended workspace.',
 };
 
-// The app link for a connect path the API gives, such as /10101010/account/integrations.
-const connectUrl = (value: unknown): string | undefined => {
-  const path = readString(value);
-  if (!path) return undefined;
-  if (/^https:\/\//.test(path)) return path;
-  return path.startsWith('/') ? appPathUrl(path) : undefined;
+// No account the person may use: their own login, or a workspace account they can ask an admin for.
+const connectRequiredHint = (detailsValue: unknown): string => {
+  const details = readRecord(detailsValue) ?? {};
+  const app = readString(details['app']);
+  const login = app ? `${appName(app)} login` : 'HubSpot, Salesforce or Google login';
+  const requestable = requestableLines(details);
+  const connect = `connect their own ${login} under Personal integrations in their Sanka account settings (Connect link)`;
+  const notConnected = `their own ${login} is not connected (or, for Gmail, has no read access)`;
+  return requestable.length > 0 ?
+      [
+        `The person has no account they may use for this: ${notConnected} and no workspace account is granted to them. Two ways forward: ${connect}, or ${ASK_ADMIN}. Then ask again.`,
+        ...requestable,
+      ].join('\n')
+    : `The person has no account they may use for this: ${notConnected}. Tell them to ${connect}, then ask again.`;
 };
+
+const hintFor = (code: string, details: unknown): string | undefined =>
+  code === 'READ_ACTION_CONNECT_REQUIRED' ?
+    connectRequiredHint(details)
+  : ERROR_HINTS[code] ?? accountAccessHint(code, details, { retryTool: 'run_read_action', remember: true });
 
 const records = (value: unknown): JsonRecord[] =>
   (Array.isArray(value) ? value : []).map(readRecord).filter((item): item is JsonRecord => Boolean(item));
@@ -66,12 +88,14 @@ const errorResult = (
   extra: { details?: unknown; status?: number | undefined; ctxID?: string | undefined } = {},
 ): ToolCallResult => {
   const url = connectUrl(readRecord(extra.details)?.['connect_path']);
-  const hint = ERROR_HINTS[code];
+  const hint = hintFor(code, extra.details);
+  const options = accountOptionsOf(extra.details);
+  const requestable = requestableOf(extra.details);
   return {
     content: [
       {
         type: 'text',
-        text: `${lead} (${code}): ${message}${hint ? ` ${hint}` : ''}${url ? ` Connect: ${url}` : ''}`,
+        text: `${lead} (${code}): ${message}${hint ? ` ${hint}` : ''}${url ? `\nConnect: ${url}` : ''}`,
       },
     ],
     isError: true,
@@ -82,6 +106,8 @@ const errorResult = (
       code,
       message,
       details: extra.details ?? {},
+      ...(options.length > 0 ? { options } : undefined),
+      ...(requestable.length > 0 ? { requestable } : undefined),
       ...(url ? { connect_url: url } : undefined),
       ctx_id: extra.ctxID,
       retryable: false,
@@ -94,7 +120,9 @@ const errorResult = (
 const apiErrorResult = (error: unknown, lead: string): ToolCallResult | undefined => {
   const failure = readApiFailure(error);
   if (!failure) return undefined;
-  if (!ERROR_HINTS[failure.code] && (failure.status === undefined || failure.status >= 500)) return undefined;
+  if (!hintFor(failure.code, failure.details) && (failure.status === undefined || failure.status >= 500)) {
+    return undefined;
+  }
   return errorResult(failure.code, failure.message, lead, failure);
 };
 
@@ -122,9 +150,32 @@ const withApiErrors =
     }
   };
 
+// Which account a run read with: the person's own login, or a workspace account (its rows are
+// everything that connection sees, not filtered by the person's own permissions).
 const identityLabel = (identity: JsonRecord | undefined): string | undefined => {
-  const parts = [readString(identity?.['provider']), readString(identity?.['account'])].filter(Boolean);
-  return parts.length > 0 ? parts.join(' ') : undefined;
+  const provider = readString(identity?.['provider']);
+  const name = [provider ? appName(provider) : undefined, readString(identity?.['account'])]
+    .filter(Boolean)
+    .join(' ');
+  const ref = readString(identity?.['ref']);
+  const account = [name, ref ? `(${ref})` : undefined].filter(Boolean).join(' ');
+  if (!account) return undefined;
+  return readString(identity?.['kind']) === 'workspace' ?
+      `the workspace's account ${account}`
+    : `the person's own login ${account}`;
+};
+
+const accountSentence = (method: JsonRecord): string => {
+  const identity = readRecord(method['identity']);
+  const label = identityLabel(identity);
+  if (readString(identity?.['kind']) === 'workspace') {
+    return `Give the method (filters, records scanned) with any number, and name the account it read: ${
+      label ?? "the workspace's account"
+    }. Its rows are everything that connection can see, not only what the person's own login would show.`;
+  }
+  return `Give the method (filters, records scanned) with any number, and name the account it read: ${
+    label ?? "the person's own login"
+  }; these are the rows that login can see.`;
 };
 
 const methodLine = (method: JsonRecord): string => {
@@ -135,7 +186,7 @@ const methodLine = (method: JsonRecord): string => {
     `complete ${String(method['complete'] ?? '?')}`,
     ...(readString(method['as_of']) ? [`as of ${readString(method['as_of'])}`] : []),
     ...(readString(method['currency']) ? [`currency ${readString(method['currency'])}`] : []),
-    ...(identity ? [`read as ${identity}`] : []),
+    ...(identity ? [`read with ${identity}`] : []),
   ].join(' · ');
 };
 
@@ -218,7 +269,7 @@ const runResult = (
     : []),
     methodLine(method),
     `Sanka Credits charged${earlier ? ' when it first ran' : ''}: ${String(run['credits_charged'] ?? 0)}.`,
-    "Give the method (filters, records scanned) with any number, and say these are the rows the person's own login can see.",
+    accountSentence(method),
     `Result: ${JSON.stringify(result)}`,
   ].join('\n');
   return {
@@ -240,14 +291,47 @@ const actionLine = (action: JsonRecord): string => {
   );
   const account = readString(connection?.['account_label']);
   const url = connectUrl(connection?.['connect_path']);
+  const accounts = records(action['accounts']);
+  const defaultRef = readString(action['default_ref']);
+  const identity = readString(action['identity']);
   return [
     `- ${readString(action['key']) ?? '?'}: ${readString(action['title']) ?? ''}`,
     `${String(action['credits'] ?? '?')} Sanka Credits a run`,
     connection?.['connected'] === true ?
-      `connected${account ? ` as ${account}` : ''}`
-    : `not connected${url ? `: connect at ${url}` : ''}`,
+      `own login connected${account ? ` as ${account}` : ''}`
+    : `own login not connected${url ? `: connect at ${url}` : ''}`,
+    ...(identity ? [`reads ${IDENTITY_LABELS[identity] ?? identity}`] : []),
+    ...(accounts.length > 0 ?
+      [
+        `accounts: ${accounts.map((item) => accountLabel(item, defaultRef)).join('; ')}${
+          accounts.length > 1 && !defaultRef ? ' (several and no default: ask the person which one)' : ''
+        }`,
+      ]
+    : []),
     ...(inputs.length > 0 ? [`inputs: ${inputs.join(', ')}`] : []),
   ].join(' · ');
+};
+
+const IDENTITY_LABELS: Record<string, string> = {
+  personal: "the person's own login only",
+  either: "the person's own login or a workspace account granted to them",
+};
+
+// One account an Action can read with, as the person would name it, with its ref for account_ref.
+const accountLabel = (account: JsonRecord, defaultRef: string | undefined): string => {
+  const ref = readString(account['ref']) ?? '?';
+  const via = readRecord(account['via']);
+  const viaKind = readString(via?.['kind']);
+  const viaName = readString(via?.['name']);
+  return `"${readString(account['label']) ?? ref}" [${[
+    readString(account['kind']) === 'personal' ? 'own login' : "workspace's account",
+    `account_ref ${ref}`,
+    ...(viaKind && viaKind !== 'personal' ?
+      [`via ${viaKind.replace(/_/g, ' ')}${viaName ? ` ${viaName}` : ''}`]
+    : []),
+    ...(account['approval_required'] === true ? ['needs an approver, so it cannot run here'] : []),
+    ...(ref === defaultRef ? ['used by default'] : []),
+  ].join(', ')}]`;
 };
 
 const ACTION_KEY_SCHEMA = {
@@ -329,7 +413,7 @@ export const listReadActionsTool = defineReadActionTool({
   name: 'list_read_actions',
   title: "List read Actions for the person's own CRM, calendar and mail",
   description:
-    "List the read Actions the connected person can run on their own HubSpot, Salesforce, Google Calendar and Gmail: CRM searches, lookups, totals (grouped by stage, owner or month), pipeline and win rate; their calendar's events and hours in meetings; Gmail searches (headers only). Each has its key, what it does, its price in Sanka Credits a run, the JSON Schema of its inputs and whether the person's own login is connected (with the connect link when it is not). Free. Use it before run_read_action. Sanka's own records keep query_records and aggregate_records.",
+    "List the read Actions the connected person can run on their HubSpot, Salesforce, Google Calendar and Gmail: CRM searches, lookups, totals (grouped by stage, owner or month), pipeline and win rate; their calendar's events and hours in meetings; Gmail searches (headers only). Each has its key, what it does, its price in Sanka Credits a run, the JSON Schema of its inputs, whether the person's own login is connected (with the connect link when it is not), and the accounts it can read with: the person's own logins and, for HubSpot and Salesforce, workspace accounts an admin granted them, each with its ref (account_ref), label and kind, and default_ref when one is used without asking. Free. Use it before run_read_action. Sanka's own records keep query_records and aggregate_records.",
   operation: 'read',
   failureLead: 'Could not list read Actions',
   httpMethod: 'get',
@@ -354,6 +438,21 @@ export const listReadActionsTool = defineReadActionTool({
             input_schema: { type: 'object', additionalProperties: true },
             connection: { type: 'object', additionalProperties: true },
             connect_url: { type: 'string', description: 'Where the person connects their own login.' },
+            identity: {
+              type: 'string',
+              description:
+                'personal: only their own login; either: their own login or a workspace account granted to them.',
+            },
+            accounts: {
+              type: 'array',
+              description:
+                'The accounts the person may run it with: ref (pass as account_ref), label, kind (personal or workspace), via, level, approval_required.',
+              items: { type: 'object', additionalProperties: true },
+            },
+            default_ref: {
+              type: 'string',
+              description: 'The account a run without account_ref uses: the only one, or the saved choice.',
+            },
           },
         },
       },
@@ -371,7 +470,7 @@ export const listReadActionsTool = defineReadActionTool({
         [
           `${actions.length} read Actions on the person's own CRM, calendar and mail (* = required input):`,
           ...actions.map(actionLine),
-          'Each completed run costs the credits shown: tell the person the price the first time in a conversation. Run one with run_read_action; for one that is not connected, give the person its connect link.',
+          'Each completed run costs the credits shown: tell the person the price the first time in a conversation. Run one with run_read_action; for one with no account, give the person its connect link. When an Action has several accounts and none is used by default, ask the person which one (by label; "my own" means their own login) and pass its account_ref; never pick for them or invent a ref.',
         ].join('\n')
       : 'No read Actions are available to this person here.';
     return {
@@ -385,7 +484,7 @@ export const runReadActionTool = defineReadActionTool({
   name: 'run_read_action',
   title: "Run a read Action on the person's own CRM, calendar or mail",
   description:
-    "Run a read Action from list_read_actions on the connected person's own HubSpot, Salesforce, Google Calendar or Gmail, as their own login, so that system's permissions decide what they see. Pass its action_key and inputs matching its input_schema. Each completed run costs the Action's Sanka Credits, an empty result too; refusals and failures cost nothing. Tell the person the price the first time in a conversation. The result carries method (filters, the query sent, records scanned, complete, as_of): give it with any number, and never present a total as complete when method.complete is false. READ_ACTION_CONNECT_REQUIRED: give the connect link. READ_ACTION_CREDITS_REQUIRED: the Sanka Credits ran out and a workspace admin can add them. READ_ACTION_TOO_BROAD: ask the person to narrow the filter, never estimate. Leave client_key out for a new question; pass the same client_key only to retry a call whose answer you did not get. A refused or failed run can be run again once the person fixes the cause (connects, credits added). Never loop or split a question to get around a limit.",
+    "Run a read Action from list_read_actions on the connected person's HubSpot, Salesforce, Google Calendar or Gmail: with their own login, so that system's permissions decide what they see, or, for HubSpot and Salesforce, with a workspace account an admin granted them. Pass its action_key and inputs matching its input_schema, and account_ref when the person chose an account (a ref from the Action's accounts; never invent one). When they can use several and named none, Sanka returns ACCOUNT_CHOICE_REQUIRED with the accounts (nothing runs): ask the person by label, never pick, then call again with account_ref. Each completed run costs the Action's Sanka Credits, an empty result too; refusals and failures cost nothing. Tell the person the price the first time in a conversation. The result carries method (filters, the query sent, records scanned, complete, as_of, and the account it read): give it with any number, name the account, and never present a total as complete when method.complete is false. READ_ACTION_CONNECT_REQUIRED or ACCESS_REQUIRED: give the connect link, or offer request_integration_access for a listed account if the person wants it. READ_ACTION_CREDITS_REQUIRED: the Sanka Credits ran out and a workspace admin can add them. READ_ACTION_TOO_BROAD: ask the person to narrow the filter, never estimate. Leave client_key out for a new question; pass the same client_key only to retry a call whose answer you did not get. A refused or failed run can be run again once the person fixes the cause (connects, credits added). Never loop or split a question to get around a limit.",
   operation: 'write',
   failureLead: NOTHING_CHARGED,
   httpMethod: 'post',
@@ -409,6 +508,18 @@ export const runReadActionTool = defineReadActionTool({
         description:
           'Idempotency key. A retry with the same key and inputs returns the first run without charging again. Leave it out for a new question: Sanka then treats only identical requests within the same minute as one run, so asking again later reads the CRM again.',
       },
+      account_ref: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 120,
+        description:
+          "The account to read with: a ref from the Action's accounts in list_read_actions, or from the options of ACCOUNT_CHOICE_REQUIRED, as the person chose it. Leave it out to use the only account or the person's saved choice. Never invent one.",
+      },
+      remember: {
+        type: 'boolean',
+        description:
+          'With account_ref: save it as the account Sanka uses for this app next time, when the person asked for that.',
+      },
     },
   },
   outputSchema: RUN_OUTPUT_SCHEMA,
@@ -422,6 +533,7 @@ export const runReadActionTool = defineReadActionTool({
       );
     }
     const clientKey = readString(args?.['client_key']);
+    const accountRef = readString(args?.['account_ref']);
     // A run spends Sanka Credits, so it names its workspace: the API refuses a mismatch.
     const workspace = await sessionWorkspace(reqContext);
     if (!workspace.id) {
@@ -429,13 +541,37 @@ export const runReadActionTool = defineReadActionTool({
         `No Sanka workspace is selected for this connection. ${NOTHING_CHARGED}. Pick one with list_workspaces and switch_workspace, then ask again.`,
       );
     }
-    const run = envelopeData(
-      await reqContext.client.post(RUN_PATH, {
-        body: { action_key: actionKey, inputs, ...(clientKey ? { client_key: clientKey } : {}) },
-        headers: { 'X-Sanka-MCP': 'true', 'X-Sanka-Expected-Workspace-ID': workspace.id },
-        maxRetries: 0,
-      }),
-    );
+    const workspaceID = workspace.id;
+    const post = async (ref: string | undefined, remember: boolean) =>
+      envelopeData(
+        await reqContext.client.post(RUN_PATH, {
+          body: {
+            action_key: actionKey,
+            inputs,
+            ...(clientKey ? { client_key: clientKey } : {}),
+            ...(ref ? { account_ref: ref } : {}),
+            ...(ref && remember ? { remember: true } : {}),
+          },
+          headers: { 'X-Sanka-MCP': 'true', 'X-Sanka-Expected-Workspace-ID': workspaceID },
+          maxRetries: 0,
+        }),
+      );
+    let run: JsonRecord;
+    try {
+      run = await post(accountRef, args?.['remember'] === true);
+    } catch (error) {
+      // Several accounts and none named: ask the person where the client can be asked (only on a
+      // connection that keeps its session; see integration-access-tools.ts), else return the options.
+      const failure = readApiFailure(error);
+      if (accountRef || failure?.code !== 'ACCOUNT_CHOICE_REQUIRED') throw error;
+      const choice = await askForAccount(reqContext, {
+        details: failure.details,
+        purpose: `for ${actionKey}`,
+      });
+      if (!choice) throw error;
+      if (choice.action !== 'accept') return accountChoiceDeclinedResult(choice, failure.details, true);
+      run = await post(choice.ref, choice.remember);
+    }
     const result = runResult(run, { failedIsError: true, startedAt });
     return {
       ...result,

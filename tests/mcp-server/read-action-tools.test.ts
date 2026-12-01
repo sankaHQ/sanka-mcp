@@ -69,8 +69,9 @@ const keyOf = async (args: Record<string, unknown>) => {
 describe('read Action tools', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  // The bug: the person is not told their CRM is not connected, or gets no link to connect it.
-  it('list_read_actions gives each Action its price and a connect link when not connected', async () => {
+  // The bug: the person is not told their CRM is not connected, or gets no link to connect it; the
+  // model is not given the accounts it may name.
+  it('list_read_actions gives each Action its price, accounts and a connect link when not connected', async () => {
     const { requests, result } = await sendThroughSDK({
       tool: listReadActionsTool,
       args: {},
@@ -89,6 +90,12 @@ describe('read Action tools', () => {
                 provider_slug: 'salesforce-user',
                 connect_path: '/10101010/account/integrations',
               },
+              identity: 'either',
+              accounts: [
+                { ref: 'channel:7f21', kind: 'workspace', label: 'Acme Salesforce', level: 'can_use' },
+                { ref: 'channel:9a03', kind: 'workspace', label: 'Acme EU Salesforce', level: 'can_use' },
+              ],
+              default_ref: null,
             },
           ],
         }),
@@ -97,9 +104,16 @@ describe('read Action tools', () => {
 
     expect(requests).toEqual([{ method: 'GET', url: `${API}/read-actions` }]);
     expect(result.structuredContent).toMatchObject({
-      actions: [{ key: 'salesforce:crm.search', credits: 10, connect_url: CONNECT_URL }],
+      actions: [
+        {
+          key: 'salesforce:crm.search',
+          credits: 10,
+          connect_url: CONNECT_URL,
+          accounts: [{ ref: 'channel:7f21' }, { ref: 'channel:9a03' }],
+          default_ref: null,
+        },
+      ],
     });
-    expect(JSON.stringify(result.content)).toContain(`not connected: connect at ${CONNECT_URL}`);
   });
 
   // The bug: a run is charged in another workspace, retried by the client, or its rows and method
@@ -168,17 +182,42 @@ describe('read Action tools', () => {
     [
       409,
       'READ_ACTION_CONNECT_REQUIRED',
-      { connect_path: '/10101010/account/integrations' },
-      'Personal integrations',
-      { connect_url: CONNECT_URL },
+      {
+        connect_path: '/10101010/account/integrations',
+        app: 'hubspot',
+        requestable: [{ ref: 'channel:7f21', label: 'Acme HubSpot' }],
+      },
+      { connect_url: CONNECT_URL, requestable: [{ ref: 'channel:7f21', label: 'Acme HubSpot' }] },
     ],
-    [402, 'READ_ACTION_CREDITS_REQUIRED', { required: 20, available: 5 }, 'workspace admin can add', {}],
-    [422, 'READ_ACTION_TOO_BROAD', {}, 'narrow the filter', {}],
-    [429, 'READ_ACTION_DAILY_LIMIT', {}, 'lifts the next day', {}],
-    [502, 'READ_ACTION_PROVIDER_ERROR', {}, 'The CRM refused or failed', {}],
-    [409, 'READ_ACTION_KEY_REUSED', {}, 'new client_key', {}],
-    [403, 'FEATURE_DISABLED', {}, 'not available in this workspace', {}],
-  ])('%i %s reaches the caller as final', async (status, code, details, text, structured) => {
+    // Accounts that need an approver (not_usable) are offered to ask an admin for, once each.
+    [
+      403,
+      'ACCESS_REQUIRED',
+      {
+        app: 'hubspot',
+        reason: 'needs_approval',
+        connect_path: '/10101010/account/integrations',
+        requestable: [{ ref: 'channel:7f21', label: 'Acme HubSpot' }],
+        not_usable: [
+          { ref: 'channel:7f21', label: 'Acme HubSpot', kind: 'workspace' },
+          { ref: 'channel:9a03', label: 'Acme EU HubSpot', kind: 'workspace' },
+        ],
+      },
+      {
+        connect_url: CONNECT_URL,
+        requestable: [
+          { ref: 'channel:7f21', label: 'Acme HubSpot' },
+          { ref: 'channel:9a03', label: 'Acme EU HubSpot' },
+        ],
+      },
+    ],
+    [402, 'READ_ACTION_CREDITS_REQUIRED', { required: 20, available: 5 }, {}],
+    [422, 'READ_ACTION_TOO_BROAD', {}, {}],
+    [429, 'READ_ACTION_DAILY_LIMIT', {}, {}],
+    [502, 'READ_ACTION_PROVIDER_ERROR', {}, {}],
+    [409, 'READ_ACTION_KEY_REUSED', {}, {}],
+    [403, 'FEATURE_DISABLED', {}, {}],
+  ])('%i %s reaches the caller as final', async (status, code, details, structured) => {
     const { requests, result } = await sendThroughSDK({
       tool: runReadActionTool,
       args: runArgs,
@@ -195,7 +234,6 @@ describe('read Action tools', () => {
       ...structured,
       remediation: { can_retry: false },
     });
-    expect(JSON.stringify(normalized.content)).toContain(text);
   });
 
   // The bug: a failed run reads as an empty result.

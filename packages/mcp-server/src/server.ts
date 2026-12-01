@@ -17,6 +17,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   CallToolRequestSchema,
+  type ElicitRequestFormParams,
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
@@ -377,6 +378,7 @@ import { deskTools } from './desk-tools';
 import { flowActionTools } from './flow-action-tools';
 import { accountCalendarTools } from './account-calendar-tools';
 import { readActionTools } from './read-action-tools';
+import { requestIntegrationAccessTool } from './integration-access-tools';
 import { recordListTools } from './record-list-tools';
 import {
   getWorkflowRunTool,
@@ -421,6 +423,9 @@ import {
   isFlowAppEnabled,
   readFlowAppResource,
 } from './flow-app';
+
+// How long a tool waits for the person to answer a question in their AI client.
+const ELICITATION_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const SANKA_MCP_SERVER_NAME = 'sanka';
 // Compatibility export for existing integrations importing the former name.
@@ -834,7 +839,7 @@ export async function initMcpServer(params: {
     };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const { name, arguments: args } = request.params;
     const mcpTool = toolMap[name];
     if (!mcpTool) {
@@ -850,6 +855,18 @@ export async function initMcpServer(params: {
       toolProfile,
       auth: params.auth,
       downloadBaseUrl: params.downloadBaseUrl,
+      // The hosted HTTP server keeps no session, so a tools/call never sees the client's
+      // initialize: it cannot ask, and its tools return the question to the model instead.
+      ...(server.getClientCapabilities()?.elicitation?.form ?
+        {
+          elicit: (elicitParams: ElicitRequestFormParams) =>
+            server.elicitInput(elicitParams, {
+              relatedRequestId: extra.requestId,
+              signal: extra.signal,
+              timeout: ELICITATION_TIMEOUT_MS,
+            }),
+        }
+      : undefined),
     };
     const startedAt = Date.now();
 
@@ -1093,6 +1110,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     ...deskTools,
     ...flowActionTools,
     ...readActionTools,
+    requestIntegrationAccessTool,
     ...accountCalendarTools,
     ...recordListTools,
     previewBuyRequestTool,

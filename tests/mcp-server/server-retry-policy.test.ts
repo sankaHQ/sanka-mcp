@@ -35,6 +35,7 @@ const startServer = async (respond: (url: string) => Response) => {
       }
     },
     sendLoggingMessage: jest.fn().mockResolvedValue(undefined),
+    getClientCapabilities: () => undefined,
   };
   const requests: string[] = [];
   const fetchImpl = jest.fn(async (input: unknown): Promise<Response> => {
