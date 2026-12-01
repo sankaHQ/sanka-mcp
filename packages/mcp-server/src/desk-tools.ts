@@ -156,7 +156,7 @@ const LIST_OUTPUT_SCHEMA = {
   },
 };
 
-type ApiFailure = { code: string; message: string; details: unknown; status?: number; ctxID?: string };
+export type ApiFailure = { code: string; message: string; details: unknown; status?: number; ctxID?: string };
 
 // An SDK APIError carries the V2 envelope as `error`, and the envelope its `error` body.
 export const readApiFailure = (error: unknown): ApiFailure | undefined => {

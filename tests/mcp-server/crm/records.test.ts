@@ -403,7 +403,7 @@ describe('CRM record query, merge, and association tools', () => {
       },
     });
 
-    expect(post).toHaveBeenCalledWith('/api/v2/public/records/query', {
+    expect(post).toHaveBeenCalledWith('/api/v2/records/query', {
       body: {
         object_type: 'deals',
         provider: 'hubspot',
@@ -595,7 +595,7 @@ describe('CRM record query, merge, and association tools', () => {
       },
     });
 
-    expect(post).toHaveBeenCalledWith('/api/v2/public/records/aggregate', {
+    expect(post).toHaveBeenCalledWith('/api/v2/records/aggregate', {
       body: {
         object_type: 'companies',
         scope: 'integration',

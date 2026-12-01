@@ -24,6 +24,7 @@ import {
 } from './tool-factories';
 import { asBinaryDownloadResult, asErrorResult, McpRequestContext, McpTool, ToolCallResult } from './types';
 import { requireAuthentication, resolveMissingScopes } from './tool-auth';
+import { postWithAccountChoice } from './integration-access-tools';
 import { DEFAULT_CONNECT_SANKA_SCOPES } from './tool-scope-requirements';
 
 const LABEL_LANGUAGE_DESCRIPTION = 'Optional language for the labels in the result, for example ja or en.';
@@ -54,7 +55,12 @@ const INTEGRATION_RECORD_SCOPE_INPUT_PROPERTIES = {
   channel_id: {
     type: 'string',
     description:
-      'Optional integration channel UUID. Pass this when a workspace has more than one channel for the provider.',
+      'Optional integration channel UUID: the same as account_ref "channel:<id>". Prefer account_ref.',
+  },
+  account_ref: {
+    type: 'string',
+    description:
+      'With scope="integration": the workspace account to read, such as "channel:<id>", from the options Sanka returned (ACCOUNT_CHOICE_REQUIRED) as the person chose it. Leave it out to use the only account the person may use or their saved choice. Never invent one.',
   },
   external_object_type: {
     type: 'string',
@@ -10884,12 +10890,14 @@ const buildRecordQueryBody = (args: Record<string, unknown> | undefined) => {
   const scope = readString(args?.['scope'] ?? args?.['source']);
   const provider = readString(args?.['provider']);
   const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
+  const accountRef = readString(args?.['account_ref'] ?? args?.['accountRef']);
   const externalObjectType = readCustomObjectIdentifier(args);
   const body: Record<string, unknown> = {
     ...(objectType ? { object_type: objectType } : undefined),
     ...(scope ? { scope } : undefined),
     ...(provider ? { provider } : undefined),
     ...(channelID ? { channel_id: channelID } : undefined),
+    ...(accountRef ? { account_ref: accountRef } : undefined),
     ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
   };
   const select = readStringArray(args?.['select']);
@@ -10941,6 +10949,7 @@ const buildRecordAggregateBody = (args: Record<string, unknown> | undefined) => 
   const scope = readString(args?.['scope'] ?? args?.['source']);
   const provider = readString(args?.['provider']);
   const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
+  const accountRef = readString(args?.['account_ref'] ?? args?.['accountRef']);
   const externalObjectType = readCustomObjectIdentifier(args);
   const filters = buildRecordFilters(args?.['filters']);
   const mode = readString(args?.['mode']);
@@ -10953,6 +10962,7 @@ const buildRecordAggregateBody = (args: Record<string, unknown> | undefined) => 
     ...(scope ? { scope } : undefined),
     ...(provider ? { provider } : undefined),
     ...(channelID ? { channel_id: channelID } : undefined),
+    ...(accountRef ? { account_ref: accountRef } : undefined),
     ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
     metrics: metrics.length ? metrics : ['count'],
   };
@@ -11031,18 +11041,48 @@ const buildRecordMergeBody = (args: Record<string, unknown> | undefined) => {
 
 const readLowerString = (value: unknown): string | undefined => readString(value)?.toLowerCase();
 
-// The internal route refuses a name or label in an id or key filter, which the frozen public alias
-// answers with no rows or, for not_equals, with every row. It also returns a Sanka deal's amount,
-// stage outcome, activity and risk fields, which the alias leaves null. Live integration reads stay
-// on the alias.
-const isSankaRecordQuery = (body: Record<string, unknown>): boolean =>
-  readLowerString(body['scope']) !== 'integration' && !body['provider'] && !body['channel_id'];
+// Record reads use the internal routes, not the frozen public alias. For Sanka rows they refuse a
+// name or label in an id or key filter (which the alias answers with no rows or, for not_equals,
+// with every row) and return a Sanka deal's amount, stage outcome, activity and risk fields. For
+// live integration rows they check the workspace account read with Access Control and take
+// account_ref (sanka-api docs/specs/integration-access §6); the alias does neither.
+const RECORD_QUERY_PATH = '/api/v2/records/query';
+const RECORD_AGGREGATE_PATH = '/api/v2/records/aggregate';
 
-const recordQueryPathForBody = (body: Record<string, unknown>): string =>
-  isSankaRecordQuery(body) ? '/api/v2/records/query' : '/api/v2/public/records/query';
+const liveReadPurpose = (verb: string, body: Record<string, unknown>): string =>
+  ['to', verb, 'live', readString(body['provider']), readString(body['object_type']) ?? 'records']
+    .filter(Boolean)
+    .join(' ');
 
-const recordAggregatePathForBody = (body: Record<string, unknown>): string =>
-  isSankaRecordQuery(body) ? '/api/v2/records/aggregate' : '/api/v2/public/records/aggregate';
+const isIntegrationRecordRead = (body: Record<string, unknown>): boolean =>
+  readLowerString(body['scope']) === 'integration' ||
+  Boolean(body['provider'] || body['channel_id'] || body['account_ref']);
+
+// Names the workspace account a live read used, so the answer can say whose data it is.
+const withIntegrationAccountLine = (
+  result: ToolCallResult,
+  payload: Record<string, unknown>,
+  body: Record<string, unknown>,
+  read: { accountRef?: string; remembered?: boolean },
+): ToolCallResult => {
+  if (!isIntegrationRecordRead(body) || result.isError) return result;
+  const name = readString(payload['channel_name']) ?? readString(payload['channel_id']);
+  const ref = read.accountRef ?? readString(body['account_ref']);
+  if (!name && !ref) return result;
+  const line = `Read live with the workspace's account ${[name, ref ? `(${ref})` : undefined]
+    .filter(Boolean)
+    .join(' ')}: name it in the answer.${read.remembered ? ' Saved as the account to use next time.' : ''}`;
+  const [first, ...rest] = result.content;
+  return {
+    ...result,
+    content:
+      first?.type === 'text' ? [{ ...first, text: `${first.text}\n${line}` }, ...rest] : [...result.content],
+    structuredContent: {
+      ...result.structuredContent,
+      ...(ref ? { account_ref: ref } : undefined),
+    },
+  };
+};
 
 const normalizeRecordMergePayload = (payload: Record<string, unknown>): Record<string, unknown> => {
   const envelope = unwrapV2EnvelopeRecord(payload);
@@ -11239,12 +11279,16 @@ const normalizeRecordQueryPayload = (
   const page = readNumber(pagination?.['page'], readNumber(body['page'], 1));
   const limit = readNumber(pagination?.['page_size'], readNumber(body['limit'], rows.length || 25));
   const total = readNumber(pagination?.['total'], rows.length);
+  // A live integration read names the workspace account (channel) it read.
+  const channelID = readString(readRecord(envelope.data)?.['channel_id']) ?? readString(body['channel_id']);
+  const channelName = readString(readRecord(envelope.data)?.['channel_name']);
 
   return {
     object_type: body['object_type'] ?? 'records',
     scope: body['scope'] ?? 'sanka',
     ...(body['provider'] ? { provider: body['provider'] } : undefined),
-    ...(body['channel_id'] ? { channel_id: body['channel_id'] } : undefined),
+    ...(channelID ? { channel_id: channelID } : undefined),
+    ...(channelName ? { channel_name: channelName } : undefined),
     ...(body['external_object_type'] ? { external_object_type: body['external_object_type'] } : undefined),
     count: rows.length,
     total,
@@ -17154,11 +17198,16 @@ export const crmQueryRecordsTool: McpTool = {
       return asErrorResult('`object_type` is required.');
     }
 
-    const payload = (await reqContext.client.post(recordQueryPathForBody(body), {
+    const read = await postWithAccountChoice(reqContext, {
+      path: RECORD_QUERY_PATH,
       body,
-    })) as Record<string, unknown>;
-
-    return buildRecordQueryResult(normalizeRecordQueryPayload(payload, body));
+      purpose: liveReadPurpose('read', body),
+      lead: 'Nothing was read',
+      retryTool: 'query_records',
+    });
+    if ('result' in read) return read.result;
+    const payload = normalizeRecordQueryPayload(read.payload, body);
+    return withIntegrationAccountLine(buildRecordQueryResult(payload), payload, body, read);
   },
 };
 
@@ -17205,11 +17254,16 @@ export const crmAggregateRecordsTool: McpTool = {
       return asErrorResult('`object_type` is required.');
     }
 
-    const payload = (await reqContext.client.post(recordAggregatePathForBody(body), {
+    const read = await postWithAccountChoice(reqContext, {
+      path: RECORD_AGGREGATE_PATH,
       body,
-    })) as Record<string, unknown>;
-
-    return buildRecordAggregateResult(normalizeRecordAggregatePayload(payload, body));
+      purpose: liveReadPurpose('count', body),
+      lead: 'Nothing was counted',
+      retryTool: 'aggregate_records',
+    });
+    if ('result' in read) return read.result;
+    const payload = normalizeRecordAggregatePayload(read.payload, body);
+    return withIntegrationAccountLine(buildRecordAggregateResult(payload), payload, body, read);
   },
 };
 
@@ -17706,7 +17760,7 @@ export const crmListCompaniesTool: McpTool = defineListTool({
   fetchList: async ({ reqContext, args }) => {
     if (hasCompanyRecordRoutingArgs(args)) {
       const body = buildCompanyRecordQueryBody(args);
-      const rawPayload = (await reqContext.client.post(recordQueryPathForBody(body), {
+      const rawPayload = (await reqContext.client.post(RECORD_QUERY_PATH, {
         body,
       })) as Record<string, unknown>;
       return normalizeRecordQueryPayload(rawPayload, body) as ListToolPayload;
@@ -20513,7 +20567,7 @@ export const crmListDealsTool: McpTool = {
 
     if (hasDealRecordRoutingArgs(args)) {
       const body = buildDealRecordQueryBody(args);
-      const rawPayload = (await reqContext.client.post(recordQueryPathForBody(body), {
+      const rawPayload = (await reqContext.client.post(RECORD_QUERY_PATH, {
         body,
       })) as Record<string, unknown>;
       const payload = normalizeRecordQueryPayload(rawPayload, body) as {

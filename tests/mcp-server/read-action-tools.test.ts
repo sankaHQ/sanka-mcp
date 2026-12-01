@@ -5,7 +5,7 @@ import {
   runReadActionTool,
 } from '../../packages/mcp-server/src/read-action-tools';
 import { normalizeToolCallResult } from '../../packages/mcp-server/src/tool-result-normalizer';
-import { envelope, sendThroughSDK } from './crm/helpers';
+import { envelope, firstTextContent, sendThroughSDK } from './crm/helpers';
 
 const API = 'http://localhost:5000/api/v2';
 const RUN_ID = '6f1c2a90-1b2c-4d3e-8f40-5a6b7c8d9e01';
@@ -69,8 +69,9 @@ const keyOf = async (args: Record<string, unknown>) => {
 describe('read Action tools', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  // The bug: the person is not told their CRM is not connected, or gets no link to connect it.
-  it('list_read_actions gives each Action its price and a connect link when not connected', async () => {
+  // The bug: the person is not told their CRM is not connected, or gets no link to connect it; the
+  // model is not given the accounts it may name, or picks one when several have no default.
+  it('list_read_actions gives each Action its price, accounts and a connect link when not connected', async () => {
     const { requests, result } = await sendThroughSDK({
       tool: listReadActionsTool,
       args: {},
@@ -89,6 +90,12 @@ describe('read Action tools', () => {
                 provider_slug: 'salesforce-user',
                 connect_path: '/10101010/account/integrations',
               },
+              identity: 'either',
+              accounts: [
+                { ref: 'channel:7f21', kind: 'workspace', label: 'Acme Salesforce', level: 'can_use' },
+                { ref: 'channel:9a03', kind: 'workspace', label: 'Acme EU Salesforce', level: 'can_use' },
+              ],
+              default_ref: null,
             },
           ],
         }),
@@ -99,7 +106,10 @@ describe('read Action tools', () => {
     expect(result.structuredContent).toMatchObject({
       actions: [{ key: 'salesforce:crm.search', credits: 10, connect_url: CONNECT_URL }],
     });
-    expect(JSON.stringify(result.content)).toContain(`not connected: connect at ${CONNECT_URL}`);
+    const text = firstTextContent(result);
+    expect(text).toContain(`not connected: connect at ${CONNECT_URL}`);
+    expect(text).toContain('"Acme EU Salesforce" [workspace\'s account, account_ref channel:9a03');
+    expect(text).toContain('ask the person which one');
   });
 
   // The bug: a run is charged in another workspace, retried by the client, or its rows and method
@@ -168,8 +178,24 @@ describe('read Action tools', () => {
     [
       409,
       'READ_ACTION_CONNECT_REQUIRED',
-      { connect_path: '/10101010/account/integrations' },
-      'Personal integrations',
+      {
+        connect_path: '/10101010/account/integrations',
+        app: 'hubspot',
+        requestable: [{ ref: 'channel:7f21', label: 'Acme HubSpot' }],
+      },
+      'request_integration_access',
+      { connect_url: CONNECT_URL },
+    ],
+    [
+      403,
+      'ACCESS_REQUIRED',
+      {
+        app: 'hubspot',
+        reason: 'needs_approval',
+        connect_path: '/10101010/account/integrations',
+        requestable: [{ ref: 'channel:7f21', label: 'Acme HubSpot' }],
+      },
+      'an approver must allow',
       { connect_url: CONNECT_URL },
     ],
     [402, 'READ_ACTION_CREDITS_REQUIRED', { required: 20, available: 5 }, 'workspace admin can add', {}],

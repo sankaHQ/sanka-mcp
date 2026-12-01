@@ -229,6 +229,7 @@ describe('MCP tool call log dispatch', () => {
         }
       },
       sendLoggingMessage: jest.fn().mockResolvedValue(undefined),
+      getClientCapabilities: () => undefined,
     };
 
     const jsonResponse = (body: unknown): Response =>

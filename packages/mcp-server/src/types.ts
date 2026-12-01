@@ -1,7 +1,7 @@
 // File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
 import Sanka from 'sanka-sdk';
-import { Tool } from '@modelcontextprotocol/sdk/types.js';
+import type { ElicitRequestFormParams, ElicitResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ResolvedClientAuth } from './auth';
 import { ToolProfile } from './profile';
 
@@ -78,6 +78,12 @@ export type McpRequestContext = {
   toolProfile?: ToolProfile | undefined;
   auth?: ResolvedClientAuth | undefined;
   downloadBaseUrl?: string | undefined;
+  /**
+   * Asks the person a question through their AI client (MCP form elicitation) while the tool call
+   * waits. Set only when the client declared form elicitation on this connection; otherwise the
+   * tool returns the question to the model instead. Never ask for a secret with it.
+   */
+  elicit?: ((params: ElicitRequestFormParams) => Promise<ElicitResult>) | undefined;
 };
 
 export type HandlerFunction = ({

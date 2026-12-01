@@ -500,7 +500,7 @@ describe('CRM deal and pipeline tools', () => {
       },
     });
 
-    expect(post).toHaveBeenCalledWith('/api/v2/public/records/query', {
+    expect(post).toHaveBeenCalledWith('/api/v2/records/query', {
       body: {
         object_type: 'deals',
         scope: 'integration',
