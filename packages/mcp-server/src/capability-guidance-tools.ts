@@ -1015,42 +1015,31 @@ const buildGuidance = (
     };
   }
   if (MIGRATION_INTENT.test(combined)) {
-    const codeMigration = includesAny(combined, ['code migration', 'drf', 'django', 'fastapi', 'repository']);
     return {
       capability_version: CAPABILITY_GUIDANCE_VERSION,
-      intent_family: codeMigration ? 'code_migration_evidence' : 'data_migration',
+      intent_family: 'data_migration',
       supported: true,
-      recommended_tools:
-        codeMigration ?
-          [
-            'list_code_projects',
-            'get_code_migration',
-            'get_code_migration_plan',
-            'get_code_migration_verification',
-          ]
-        : [
-            'list_migration_program_templates',
-            'list_migration_connections',
-            'list_migration_programs',
-            'get_migration_program',
-            'create_migration_program',
-            'update_migration_program',
-            'create_program_migration',
-            'list_migrations',
-            'get_migration_journey',
-            'get_migration_result',
-            'get_migration',
-            'get_migration_plan',
-            'plan_exchange_migration',
-            'get_exchange_migration',
-            'control_exchange_migration',
-          ],
+      recommended_tools: [
+        'list_migration_program_templates',
+        'list_migration_connections',
+        'list_migration_programs',
+        'get_migration_program',
+        'create_migration_program',
+        'update_migration_program',
+        'create_program_migration',
+        'list_migrations',
+        'get_migration_journey',
+        'get_migration_result',
+        'get_migration',
+        'get_migration_plan',
+        'plan_exchange_migration',
+        'get_exchange_migration',
+        'control_exchange_migration',
+      ],
       route:
-        codeMigration ?
-          'Code migration tools register genuine client-produced DRF-to-FastAPI artifacts. They do not run code, scans, tests, repository rewrites or deployments. Only submit artifacts from a separately authorized client run.'
-        : 'Use migration Programs for reusable endpoint configuration, then create_program_migration with both reviewed endpoint IDs. Discover and reuse the intended existing migration before creating another. Retrieve get_migration_journey first for compact four-stage state, blockers, result versions and available next action. Use get_migration_result for relevant version-pinned evidence pages; fetch complete safety evidence for the reviewed transfer scope. Preserve unknown versus zero and transfer completion versus verification. Return actual outputs and returned review links, or explicit link unavailability; ask only unresolved decisions after reading available configuration. start_migration_plan queues inspection/planning; read the plan before any authorized apply. Blocked plans remain reviewable: inspect ready/risk_level, document warnings, route issues and destination safety details. FERRY_DESTINATION_IDENTITY_REQUIRED identifies a missing mapped destination identity field, while quarantine_properties_missing identifies missing destination quarantine properties; resolve the reported mapping or destination configuration and re-plan before considering apply. Existing Ferry program docs/todos and diagrams serve collaboration/design; a diagram is not an executable mapping. Use inspect_migration/list_migration_source_objects/scan_migration for inventory, get_migration_mapping/save_migration_mapping for hash-checked field edits, validate_migration_mapping for write-free sample validation, and get_migration_report for stage evidence. These extend the record migration journey; broader assessment/research features remain separate. Connector availability remains server-owned.',
+        'Use migration Programs for reusable endpoint configuration, then create_program_migration with both reviewed endpoint IDs. Discover and reuse the intended existing migration before creating another. Retrieve get_migration_journey first for compact four-stage state, blockers, result versions and available next action. Use get_migration_result for relevant version-pinned evidence pages; fetch complete safety evidence for the reviewed transfer scope. Preserve unknown versus zero and transfer completion versus verification. Return actual outputs and returned review links, or explicit link unavailability; ask only unresolved decisions after reading available configuration. start_migration_plan queues inspection/planning; read the plan before any authorized apply. Blocked plans remain reviewable: inspect ready/risk_level, document warnings, route issues and destination safety details. FERRY_DESTINATION_IDENTITY_REQUIRED identifies a missing mapped destination identity field, while quarantine_properties_missing identifies missing destination quarantine properties; resolve the reported mapping or destination configuration and re-plan before considering apply. Existing Ferry program docs/todos and diagrams serve collaboration/design; a diagram is not an executable mapping. Use inspect_migration/list_migration_source_objects/scan_migration for inventory, get_migration_mapping/save_migration_mapping for hash-checked field edits, validate_migration_mapping for write-free sample validation, and get_migration_report for stage evidence. These extend the record migration journey; broader assessment/research features remain separate. Connector availability remains server-owned.',
       mutation_policy:
-        'Pin the internal workspace UUID on every call. Establish user authorization from the conversation; confirm=true is an acknowledgement, not proof of approval. Preserve exact reviewed plan/config hashes and tool-specific idempotency rules. Program POST/PATCH and code-artifact writes have no idempotency contract. Never replay an uncertain state change automatically; inspect state first. Supplied Program endpoint arrays replace that side, and read Program options and options_redacted before replacement; never discard redacted configuration. Queued status or Program completed metadata is not verified transfer evidence; inspect each verification check. For Google Workspace→Microsoft 365 native mail/calendar/contact batches, create a dedicated migration with source.options.mailbox_method=exchange_online, inspect it, then plan_exchange_migration; review its limitations and hash before control_exchange_migration. Keep Drive on a separate reviewed record-copy migration. Native complete can change forwarding and needs separate explicit cutover and source-freeze authorization. Use get_exchange_migration for batch evidence; ordinary record-copy verification does not certify Exchange batches. Lost creation acknowledgements require administrator reconciliation; never duplicate them.',
+        'Pin the internal workspace UUID on every call. Establish user authorization from the conversation; confirm=true is an acknowledgement, not proof of approval. Preserve exact reviewed plan/config hashes and tool-specific idempotency rules. Program POST/PATCH writes have no idempotency contract. Never replay an uncertain state change automatically; inspect state first. Supplied Program endpoint arrays replace that side, and read Program options and options_redacted before replacement; never discard redacted configuration. Queued status or Program completed metadata is not verified transfer evidence; inspect each verification check. For Google Workspace→Microsoft 365 native mail/calendar/contact batches, create a dedicated migration with source.options.mailbox_method=exchange_online, inspect it, then plan_exchange_migration; review its limitations and hash before control_exchange_migration. Keep Drive on a separate reviewed record-copy migration. Native complete can change forwarding and needs separate explicit cutover and source-freeze authorization. Use get_exchange_migration for batch evidence; ordinary record-copy verification does not certify Exchange batches. Lost creation acknowledgements require administrator reconciliation; never duplicate them.',
       fallback_when_missing:
         'If a recommended tool is unavailable, refresh/reconnect the Sanka MCP/plugin. Do not invent an endpoint or substitute local scripts for hosted Sanka operations.',
     };

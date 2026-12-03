@@ -202,13 +202,13 @@ it.each([{ id: 'different-program' }, { workspace_id: otherWorkspace }])(
   },
 );
 
-it.each([
-  ['Set up a CRM migration program', 'data_migration', 'create_migration_program'],
-  ['Migrate a Django repository to FastAPI', 'code_migration_evidence', 'get_code_migration_plan'],
-])('routes migration guidance accurately: %s', async (intent, family, recommended) => {
-  const result = await getCapabilityGuidanceTool.handler({ reqContext: context(), args: { intent } });
-  expect(result.structuredContent).toMatchObject({
-    guidance: { intent_family: family, recommended_tools: expect.arrayContaining([recommended]) },
-  });
-  expect(JSON.stringify(result)).toContain('not proof of approval');
-});
+it.each([['Set up a CRM migration program', 'data_migration', 'create_migration_program']])(
+  'routes migration guidance accurately: %s',
+  async (intent, family, recommended) => {
+    const result = await getCapabilityGuidanceTool.handler({ reqContext: context(), args: { intent } });
+    expect(result.structuredContent).toMatchObject({
+      guidance: { intent_family: family, recommended_tools: expect.arrayContaining([recommended]) },
+    });
+    expect(JSON.stringify(result)).toContain('not proof of approval');
+  },
+);

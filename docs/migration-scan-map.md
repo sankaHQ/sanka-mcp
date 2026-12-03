@@ -11,7 +11,6 @@ reviewed API before the MCP tools; no deployment is part of these PRs.
 | Map | get_migration_mapping, save_migration_mapping, validate_migration_mapping | Full typed field schema generated from PublicMappingField; atomic hash-check/save; invalidated old validation; sampled dry-run is write-free |
 | Transfers | Existing plan/apply/pause/resume/cancel; repair_migration | Repair retries failed journal records under the same reviewed plan, not structural edits; a repair has no fee of its own |
 | Verification | Existing verify/read; get_migration_report; review_migration/get_migration_review/get_migration_attestation_key | A signed service review has no fee of its own; attestation/key retrieval is not signature verification or independent human approval |
-| Code migration | Existing client artifact lifecycle | No hosted code/repository/test execution |
 | Broader platform | Existing collaboration/docs/todos/diagrams retained | Research/assessment, AI mapping proposals, destination schema reconciliation, mapping templates and platform-portability orchestration are not claimed complete |
 
 Use inspect_migration/get_migration_mapping to read the server binding and mapping
