@@ -11,15 +11,17 @@ import { REQUEST_INTEGRATION_ACCESS_TOOL_NAME } from './integration-access-tools
 import { READ_ACTION_TOOL_NAMES } from './read-action-tools';
 import { McpTool, ToolCallResult } from './types';
 
-const CAPABILITY_GUIDANCE_VERSION = '2026-12-01.integration-access.v1';
+const CAPABILITY_GUIDANCE_VERSION = '2026-12-04.sanka-bot.v1';
 
 // "presentation scheduled" is a HubSpot deal stage, not a deck.
 const PRESENTATION_INTENT = /\b(?:presentations?(?! ?scheduled)|slides?|decks?|power ?points?|pptx)\b/;
 const PRESENTATION_INTENT_JA = ['スライド', 'プレゼン', 'パワーポイント', 'パワポ'];
 const MIGRATION_INTENT = /\bmigrat(?:e|es|ing|ion|ions)\b/;
 
-// IT requests an employee sends to their company's IT service desk (Sanka Desk).
+// IT requests an employee sends to their company's IT service desk in Sanka Bot (Sanka Desk until
+// 2026-12-04; people still use both names).
 const DESK_SERVICE_TERMS = [
+  'sanka bot',
   'sanka desk',
   'service desk',
   'help desk',
@@ -91,7 +93,7 @@ const DESK_EXCLUDED_TERMS = [
 ];
 const TICKET_TERMS = ['ticket', 'チケット'];
 
-// Gmail settings and Google Calendar changes Desk makes as the company's Google admin (Actions an
+// Gmail settings and Google Calendar changes Sanka Bot makes as the company's Google admin (Actions an
 // admin opts in to): an auto-reply, a signature, mailbox delegation or forwarding; sharing someone's
 // calendar, a meeting room, handing meetings to a successor, an interview at the first time every
 // interviewer is free. Creating or moving the person's own events keeps the calendar tools, and
@@ -156,7 +158,7 @@ const DESK_GOOGLE_ACTION_TERMS = [
   '面接の日程調整',
 ];
 
-// A change to a person's account or access in a company system: a Desk Action, such as
+// A change to a person's account or access in a company system: a Sanka Bot Action, such as
 // hubspot_account_setup. A system, a change and an account word; CRM records stay with their tools.
 const DESK_ACTION_SYSTEM_TERMS = [
   'hubspot',
@@ -236,8 +238,9 @@ const DESK_ACTION_EXCLUDED_TERMS = [
   'レコード',
 ];
 
-// Starting one of the company's Desk Workflows: a Desk word, a workflow and a start word. Building
-// or changing one stays on the Desk console; other workflows keep their own tools.
+// Starting one of the company's Sanka Bot Workflows: a Sanka Bot or Desk word, a workflow and a
+// start word. Building or changing one stays on the Sanka Bot console; other workflows keep their
+// own tools.
 const DESK_WORD = /\bdesk\b/;
 const WORKFLOW_TERMS = ['workflow', 'ワークフロー'];
 const WORKFLOW_RUN_INTENT = /\b(?:run|start|trigger|kick ?off|launch)\b/;
@@ -732,7 +735,7 @@ const requestHints = (args: Record<string, unknown> | undefined): { raw: string;
   return { raw, combined: raw.toLowerCase() };
 };
 
-// A request for the company IT desk. Without an IT or Desk mention, a ticket is a Flow ticket
+// A request for the company IT desk. Without an IT, Sanka Bot or Desk mention, a ticket is a Flow ticket
 // record, and Flow ticket CRUD keeps its own tools.
 const isDeskRequestIntent = (args: Record<string, unknown> | undefined): boolean => {
   const { raw, combined } = requestHints(args);
@@ -769,7 +772,7 @@ const flowActionGuidance = (): Record<string, unknown> => ({
     'get_flow_action_run',
   ],
   route:
-    'Finding or enriching people, contacts or work e-mails for companies on the person\'s list, or filling company phone numbers and addresses, is a Flow Action. A rep\'s "leads" usually means companies on their list. Find the list with list_company_lists, or the companies with query_records, then call preview_flow_action (ai_contact_search for people, find_company_details for phone and address). Tell the person the company count and that each company uses Sanka credit, and call run_flow_action only after they say yes. Read it with get_flow_action_run. Do not use deals or HubSpot tools unless the person named HubSpot, and do not file a Desk ticket: Desk ticket routing is not the path for this. To read contacts already in Sanka, use list_contacts.',
+    'Finding or enriching people, contacts or work e-mails for companies on the person\'s list, or filling company phone numbers and addresses, is a Flow Action. A rep\'s "leads" usually means companies on their list. Find the list with list_company_lists, or the companies with query_records, then call preview_flow_action (ai_contact_search for people, find_company_details for phone and address). Tell the person the company count and that each company uses Sanka credit, and call run_flow_action only after they say yes. Read it with get_flow_action_run. Do not use deals or HubSpot tools unless the person named HubSpot, and do not file a Sanka Bot ticket: Sanka Bot ticket routing is not the path for this. To read contacts already in Sanka, use list_contacts.',
   mutation_policy:
     'ai_contact_search creates no contacts: the person picks people in Action history, so give them action_history_url. It looks up no phone numbers. find_company_details writes empty fields only, without review. Refusals for the ceiling, the daily limit or a workspace without the Action are final for now: tell the person, and never split a selection or repeat calls to get around them.',
   fallback_when_missing:
@@ -885,9 +888,9 @@ const deskGuidance = (): Record<string, unknown> => ({
   sanka_desk: 'enabled',
   recommended_tools: [...DESK_TOOL_NAMES],
   route:
-    "This workspace takes IT requests through Sanka Desk, the company's IT service desk. When the user wants their IT team to handle something (access, an account, a login problem, a joiner or leaver, an app setting or an IT question), file it in the user's words with desk_create_ticket, with subject_email when it is about someone else, such as a new hire. Desk may answer, ask questions or need approvals. Read progress with desk_get_ticket_status and the user's requests with desk_list_my_tickets; the user answers, confirms or reopens on the Desk page (console_url) or where the request came from. A change to an account or access in a company system may be a Desk Action: check desk_list_actions first, preview it with desk_preview_action and file it with desk_run_action only after the person says yes.",
+    "This workspace takes IT requests through Sanka Bot (Sanka Desk until 2026-12-04; its tools keep the desk_ names). When the user wants their IT team to handle something (access, an account, a login problem, a joiner or leaver, an app setting or an IT question), file it in the user's words with desk_create_ticket, with subject_email when it is about someone else, such as a new hire. Sanka Bot may answer, ask questions or need approvals. Read progress with desk_get_ticket_status and the user's requests with desk_list_my_tickets; the user answers, confirms or reopens on the Sanka Bot page (console_url) or where the request came from. A change to an account or access in a company system may be a Sanka Bot Action: check desk_list_actions first, preview it with desk_preview_action and file it with desk_run_action only after the person says yes.",
   mutation_policy:
-    "desk_create_ticket files only the connected user's own request in the current workspace; retry it with the same client_key. No tool approves, rejects, answers or closes a Desk request. Never use create_ticket, update_ticket or update_ticket_status for Desk requests: those stay for Flow ticket records.",
+    "desk_create_ticket files only the connected user's own request in the current workspace; retry it with the same client_key. No tool approves, rejects, answers or closes a Sanka Bot request. Never use create_ticket, update_ticket or update_ticket_status for Sanka Bot requests: those stay for Flow ticket records.",
   fallback_when_missing:
     'If the desk_* tools are not visible in this client session, say the Sanka MCP tool catalog or plugin may be stale and ask the user to reconnect the Sanka plugin or start a fresh session.',
 });
@@ -899,14 +902,14 @@ const deskActionGuidance = (): Record<string, unknown> => ({
   supported: true,
   sanka_desk: 'enabled',
   recommended_tools: [...DESK_ACTION_TOOL_NAMES],
-  route: `This workspace runs IT changes through Sanka Desk Actions, the same Actions Sanka Bot and Desk Workflows run (such as hubspot_account_setup, and where the company's admin turned them on, Gmail settings and Google Calendar changes: calendar_sharing, calendar_resource, meeting_handover, interview_schedule). Find the Action with desk_list_actions, then call desk_preview_action with its inputs. Show the person the preview (changes, risk, approvers, Sanka Credits) and ask "Create this ticket?"; call desk_run_action with the plan_hash and confirmed: true only after their yes. Follow it with desk_get_ticket_status. When no Action fits, or the person may not use it, file an ordinary IT request with desk_create_ticket instead.`,
+  route: `This workspace runs IT changes through Sanka Bot Actions, the same Actions Sanka Bot runs in chat and in Sanka Bot Workflows (such as hubspot_account_setup, and where the company's admin turned them on, Gmail settings and Google Calendar changes: calendar_sharing, calendar_resource, meeting_handover, interview_schedule). Find the Action with desk_list_actions, then call desk_preview_action with its inputs. Show the person the preview (changes, risk, approvers, Sanka Credits) and ask "Create this ticket?"; call desk_run_action with the plan_hash and confirmed: true only after their yes. Follow it with desk_get_ticket_status. When no Action fits, or the person may not use it, file an ordinary IT request with desk_create_ticket instead.`,
   mutation_policy:
-    "Never file without the person's yes to the preview. No tool decides an approval: when the Action needs one, give the approval page (approval_url) so an approver decides in Sanka. Actions are billed in Sanka Credits like Sanka Bot: when the preview says credits_short, or a run is cancelled with DESK_CREDITS_REQUIRED, tell the person the credits ran out and that a workspace admin can add them (credits_url). On not_allowed, DESK_ACTION_NOT_ALLOWED or DESK_ACTION_SURFACE_OFF, say why, do not retry, and offer desk_create_ticket. On DESK_PLAN_CHANGED, preview again and ask again.",
+    "Never file without the person's yes to the preview. No tool decides an approval: when the Action needs one, give the approval page (approval_url) so an approver decides in Sanka. Each Action is billed in Sanka Credits: when the preview says credits_short, or a run is cancelled with DESK_CREDITS_REQUIRED, tell the person the credits ran out and that a workspace admin can add them (credits_url). On not_allowed, DESK_ACTION_NOT_ALLOWED or DESK_ACTION_SURFACE_OFF, say why, do not retry, and offer desk_create_ticket. On DESK_PLAN_CHANGED, preview again and ask again.",
   fallback_when_missing:
     'If the desk_* tools are not visible in this client session, say the Sanka MCP tool catalog or plugin may be stale and ask the user to reconnect the Sanka plugin or start a fresh session.',
 });
 
-// Starting a published Desk Workflow: run only, with the person as its Action ticket's requester.
+// Starting a published Sanka Bot Workflow: run only, with the person as its Action ticket's requester.
 const deskWorkflowGuidance = (): Record<string, unknown> => ({
   capability_version: CAPABILITY_GUIDANCE_VERSION,
   intent_family: 'sanka_desk_workflows',
@@ -914,25 +917,25 @@ const deskWorkflowGuidance = (): Record<string, unknown> => ({
   sanka_desk: 'enabled',
   recommended_tools: [...DESK_WORKFLOW_TOOL_NAMES],
   route:
-    'A workspace admin starts a published Sanka Desk Workflow that runs a Desk Action. Find it with desk_list_workflows, call desk_preview_workflow, show the person the preview (whether it opens its Action ticket, the changes, risk, approvers, Sanka Credits) and ask "Run this workflow?"; call desk_run_workflow with the plan_hash and confirmed: true only after their yes. The person becomes the requester of the Action ticket: find it with desk_list_my_tickets and follow it with desk_get_ticket_status.',
+    'A workspace admin starts a published Sanka Bot Workflow that runs a Sanka Bot Action. Find it with desk_list_workflows, call desk_preview_workflow, show the person the preview (whether it opens its Action ticket, the changes, risk, approvers, Sanka Credits) and ask "Run this workflow?"; call desk_run_workflow with the plan_hash and confirmed: true only after their yes. The person becomes the requester of the Action ticket: find it with desk_list_my_tickets and follow it with desk_get_ticket_status.',
   mutation_policy:
-    "Never start a run without the person's yes to the preview, and never change a workflow: building or editing one stays on the Desk console. No tool decides an approval: give the approval page (approval_url). On not_allowed or DESK_ACTION_SURFACE_OFF say why, do not retry, and offer desk_create_ticket; on DESK_PLAN_CHANGED preview again and ask again; on nothing_to_run or DESK_WORKFLOW_NOTHING_TO_RUN tell the person why nothing would open. Members get DESK_ADMIN_REQUIRED: offer desk_list_actions or desk_create_ticket.",
+    "Never start a run without the person's yes to the preview, and never change a workflow: building or editing one stays on the Sanka Bot console. No tool decides an approval: give the approval page (approval_url). On not_allowed or DESK_ACTION_SURFACE_OFF say why, do not retry, and offer desk_create_ticket; on DESK_PLAN_CHANGED preview again and ask again; on nothing_to_run or DESK_WORKFLOW_NOTHING_TO_RUN tell the person why nothing would open. Members get DESK_ADMIN_REQUIRED: offer desk_list_actions or desk_create_ticket.",
   fallback_when_missing:
     'If the desk_* tools are not visible in this client session, say the Sanka MCP tool catalog or plugin may be stale and ask the user to reconnect the Sanka plugin or start a fresh session.',
 });
 
-// Added to the guidance of an IT request where Desk is off or could not be checked, which is
+// Added to the guidance of an IT request where Sanka Bot is off or could not be checked, which is
 // otherwise unchanged.
 const DESK_NOTES: Record<Exclude<DeskAvailability, 'enabled'>, Record<string, string>> = {
   not_enabled: {
     sanka_desk: 'not_enabled',
     sanka_desk_note:
-      'Sanka Desk is not enabled for this workspace, so the desk_* tools cannot take this request. Handle it without Desk; the Flow ticket tools stay for Flow ticket records.',
+      'Sanka Bot is not enabled for this workspace, so the desk_* tools cannot take this request. Handle it without Sanka Bot; the Flow ticket tools stay for Flow ticket records.',
   },
   unknown: {
     sanka_desk: 'unknown',
     sanka_desk_note:
-      'Whether Sanka Desk is enabled for this workspace could not be checked. If desk_list_my_tickets answers, IT requests go to the desk_* tools; DESK_NOT_ENABLED means they do not. Never file them with the Flow ticket tools.',
+      'Whether Sanka Bot is enabled for this workspace could not be checked. If desk_list_my_tickets answers, IT requests go to the desk_* tools; DESK_NOT_ENABLED means they do not. Never file them with the Flow ticket tools.',
   },
 };
 
@@ -1053,15 +1056,15 @@ const buildGuidance = (
   if (isGoogleReadActionIntent(combined)) {
     return googleReadActionGuidance();
   }
-  // Where Desk is on, sharing a calendar, a meeting room, a meeting handover, an interview or a
-  // Gmail setting is a Desk Action, even worded like a change to the person's own calendar.
+  // Where Sanka Bot is on, sharing a calendar, a meeting room, a meeting handover, an interview or
+  // a Gmail setting is a Sanka Bot Action, even worded like a change to the person's own calendar.
   if (desk === 'enabled' && isDeskGoogleActionIntent(combined)) {
     return deskActionGuidance();
   }
   if (isAccountCalendarSchedulingIntent(combined)) {
     return accountCalendarSchedulingGuidance();
   }
-  // `desk` is read only for IT requests. Where Desk is on, they go to the IT desk, joiners and
+  // `desk` is read only for IT requests. Where Sanka Bot is on, they go to the IT desk, joiners and
   // leavers included; elsewhere the guidance stays as it was.
   if (desk === 'enabled') {
     if (isDeskWorkflowRunIntent(raw, combined)) return deskWorkflowGuidance();

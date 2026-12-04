@@ -2,9 +2,9 @@
 // they survive the next regeneration pass.
 //
 // generate_demo_workspace builds a NEW Free demo workspace with a case's fictional data for Sanka
-// Desk, Sanka Flow, Sanka Monitor or Sanka Migrate, owned by the Sanka member who asks, with the
-// Sanka colleagues they name as its admins too (sanka-api docs/specs/demo-workspaces/README.md). It
-// never writes into an existing workspace.
+// Bot (product `desk`), Sanka Flow, Sanka Monitor or Sanka Migrate, owned by the Sanka member who
+// asks, with the Sanka colleagues they name as its admins too (sanka-api
+// docs/specs/demo-workspaces/README.md). It never writes into an existing workspace.
 
 import { envelopeData, readApiFailure } from './desk-tools';
 import { readRecord } from './tool-factories';
@@ -40,7 +40,7 @@ const DEMO_INPUT_SCHEMA = {
     case: {
       type: 'string',
       description:
-        'The case key from action "cases", for example "bpo_windows10_shadow_ai" (Monitor), "manufacturing" (Flow), "it_helpdesk_google" (Desk) or "salesforce_to_hubspot" (Migrate, a pair of systems in one direction).',
+        'The case key from action "cases", for example "bpo_windows10_shadow_ai" (Monitor), "manufacturing" (Flow), "it_helpdesk_google" (Sanka Bot) or "salesforce_to_hubspot" (Migrate, a pair of systems in one direction).',
     },
     language: {
       type: 'string',
@@ -277,7 +277,7 @@ export const demoGenerateTool: McpTool = {
     name: 'generate_demo_workspace',
     title: 'Generate demo workspace',
     description:
-      'Build a NEW demo workspace on the Free plan, filled with a case\'s fictional data, for a Sanka Desk, Sanka Flow, Sanka Monitor or Sanka Migrate demo. Only members of Sanka\'s own workspace can use it; the person who asks owns the workspace, and Sanka colleagues they name become its admins too. It never writes into an existing workspace, connects no real account and pays for nothing: a Migrate demo runs between Sanka\'s own demo systems and stops at the free dry run. List the cases first (action "cases"), build (action "build"), then read it back (action "status") for its link and demo script. A demo lives 30 days; "extend" adds 30, "end" ends it now.',
+      'Build a NEW demo workspace on the Free plan, filled with a case\'s fictional data, for a Sanka Bot, Sanka Flow, Sanka Monitor or Sanka Migrate demo (product "desk" is Sanka Bot, formerly Sanka Desk). Only members of Sanka\'s own workspace can use it; the person who asks owns the workspace, and Sanka colleagues they name become its admins too. It never writes into an existing workspace, connects no real account and pays for nothing: a Migrate demo runs between Sanka\'s own demo systems and stops at the free dry run. List the cases first (action "cases"), build (action "build"), then read it back (action "status") for its link and demo script. A demo lives 30 days; "extend" adds 30, "end" ends it now.',
     inputSchema: DEMO_INPUT_SCHEMA,
     outputSchema: DEMO_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],

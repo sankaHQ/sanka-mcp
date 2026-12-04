@@ -210,7 +210,7 @@ const cases: Array<{
     requests: [{ method: 'GET', url: `${MY_TICKETS}?state=closed&limit=5` }],
     structuredContent: { total: 3, state: 'closed' },
     text: [
-      `1 of 3 closed Desk requests:\n- #12 "Cannot log in to Slack" · closed as resolved · received 2026-10-31T09:00:00Z · id ${TICKET_ID}`,
+      `1 of 3 closed Sanka Bot requests:\n- #12 "Cannot log in to Slack" · closed as resolved · received 2026-10-31T09:00:00Z · id ${TICKET_ID}`,
     ],
   },
   {
@@ -219,19 +219,19 @@ const cases: Array<{
     args: {},
     responses: [envelope({ items: [], state: 'open', limit: 20, total: 0 })],
     requests: [{ method: 'GET', url: MY_TICKETS }],
-    text: ['No open Desk requests.'],
+    text: ['No open Sanka Bot requests.'],
   },
   {
-    name: 'desk_get_ticket_status reads a request by number and says what Desk asks',
+    name: 'desk_get_ticket_status reads a request by number and says what Sanka Bot asks',
     tool: deskGetTicketStatusTool,
     args: { ticket: '#12' },
     responses: [envelope(detail)],
     requests: [{ method: 'GET', url: `${MY_TICKETS}/%2312` }],
     structuredContent: detail,
     text: [
-      '#12 "Cannot log in to Slack": waiting for the requester to answer.\nDesk asks: Which Slack workspace is it?',
-      'The requester can reply or withdraw on the Desk page or where the request came from; these tools cannot.',
-      `Desk page: ${detail.console_url}`,
+      '#12 "Cannot log in to Slack": waiting for the requester to answer.\nSanka Bot asks: Which Slack workspace is it?',
+      'The requester can reply or withdraw on the Sanka Bot page or where the request came from; these tools cannot.',
+      `Sanka Bot page: ${detail.console_url}`,
     ],
   },
   {
@@ -258,7 +258,7 @@ const cases: Array<{
     requests: [{ method: 'GET', url: `${MY_TICKETS}/%2313` }],
     isError: true,
     structuredContent: { ok: false, status_code: 404, code: 'DESK_TICKET_NOT_FOUND' },
-    text: ['Could not read Desk requests (DESK_TICKET_NOT_FOUND): The Desk ticket was not found.'],
+    text: ['Could not read Sanka Bot requests (DESK_TICKET_NOT_FOUND): The Desk ticket was not found.'],
   },
   {
     name: 'desk_create_ticket files in the session workspace with the given client_key',
@@ -280,7 +280,7 @@ const cases: Array<{
     ],
   },
   {
-    name: 'desk_create_ticket says when Desk returned a request filed by an earlier call',
+    name: 'desk_create_ticket says when Sanka Bot returned a request filed by an earlier call',
     tool: deskCreateTicketTool,
     args: request,
     responses: [session(), envelope({ ...filed, received_at: '2026-10-31T08:10:00Z' })],
@@ -325,7 +325,9 @@ const cases: Array<{
     responses: [deskError(403, 'DESK_NOT_ENABLED', 'Sanka Desk is not enabled for this workspace.')],
     requests: [{ method: 'GET', url: MY_TICKETS }],
     isError: true,
-    text: ['Could not read Desk requests (DESK_NOT_ENABLED): Sanka Desk is not enabled for this workspace.'],
+    text: [
+      'Could not read Sanka Bot requests (DESK_NOT_ENABLED): Sanka Desk is not enabled for this workspace.',
+    ],
   },
   {
     name: 'get_capability_guidance sends IT requests to the Desk tools where Desk is on',
@@ -362,7 +364,7 @@ const cases: Array<{
     text: [
       '- hubspot create_user (automatic)\nRisk R2 (provisioning).',
       'it waits for approval by manager (Mio Tanaka)',
-      `Sanka Credits: 30, billed like Sanka Bot (the workspace has 10). That is not enough`,
+      `Sanka Credits: 30, billed as a Sanka Bot action (the workspace has 10). That is not enough`,
       CREDITS_URL,
       `ask "Create this ticket?". Only after their yes, call desk_run_action with the same operation_key and inputs, plan_hash "${PLAN_HASH}" and confirmed: true.`,
     ],
@@ -577,7 +579,7 @@ const cases: Array<{
       'DESK_PLAN_CHANGED',
       'Call desk_preview_workflow again, show the new preview, ask "Run this workflow?" again',
     ],
-    [403, 'DESK_ADMIN_REQUIRED', 'Only a workspace admin can start a Desk Workflow'],
+    [403, 'DESK_ADMIN_REQUIRED', 'Only a workspace admin can start a Sanka Bot Workflow'],
     [409, 'DESK_WORKFLOW_NOTHING_TO_RUN', 'would open no Action ticket'],
   ].map(([status = 0, code = '', hint = '']) => ({
     name: `desk_run_workflow reports ${code} and starts nothing`,
@@ -589,16 +591,19 @@ const cases: Array<{
     structuredContent: { ok: false, status_code: status, code },
     text: [`Nothing was started (${code}): Refused.`, String(hint)],
   })),
-  {
-    name: 'get_capability_guidance sends starting a Desk Workflow to the workflow tools where Desk is on',
-    tool: getCapabilityGuidanceTool,
-    args: { intent: 'Run the Desk workflow "Sales HubSpot setup"' },
-    responses: [envelope({ items: [], state: 'open', limit: 1, total: 0 })],
-    requests: [probe],
-    structuredContent: {
-      guidance: { intent_family: 'sanka_desk_workflows', recommended_tools: DESK_WORKFLOW_TOOL_NAMES },
-    },
-  },
+  // People name the product Sanka Bot, or Desk as it was called until 2026-12-04.
+  ...['Run the Desk workflow "Sales HubSpot setup"', 'Run the Sanka Bot workflow "Sales HubSpot setup"'].map(
+    (intent) => ({
+      name: `get_capability_guidance sends "${intent}" to the workflow tools where Sanka Bot is on`,
+      tool: getCapabilityGuidanceTool,
+      args: { intent },
+      responses: [envelope({ items: [], state: 'open', limit: 1, total: 0 })],
+      requests: [probe],
+      structuredContent: {
+        guidance: { intent_family: 'sanka_desk_workflows', recommended_tools: DESK_WORKFLOW_TOOL_NAMES },
+      },
+    }),
+  ),
   {
     name: 'get_capability_guidance keeps the guidance of a workspace without Desk',
     tool: getCapabilityGuidanceTool,
@@ -619,7 +624,7 @@ const cases: Array<{
   },
 ];
 
-describe('Sanka Desk tools', () => {
+describe('Sanka Bot tools (desk_*)', () => {
   beforeEach(() => {
     jest.spyOn(Date, 'now').mockReturnValue(NOW);
   });
