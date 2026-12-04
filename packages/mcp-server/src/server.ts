@@ -2,8 +2,6 @@ import { migrationReviewTools } from './migration-tools';
 import { exchangeMigrationTools } from './exchange-migration-tools';
 import { migrationNativeTools } from './migration-native-tools';
 import { migrationInspectionTools } from './migration-inspection-tools';
-import { developerCloudTools } from './developer-cloud-tools';
-import { codeMigrationTools } from './code-migration-tools';
 import { migrationSetupTools } from './migration-setup-tools';
 import {
   migrationReadTools,
@@ -1372,8 +1370,6 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmProspectCompaniesTool,
     crmScoreRecordTool,
     ...migrationReadTools,
-    ...developerCloudTools,
-    ...codeMigrationTools,
     ...migrationSetupTools,
     ...migrationInspectionTools,
     ...migrationNativeTools,
