@@ -374,7 +374,7 @@ export const supportListMyTicketsTool = defineSupportTool({
   name: 'support_list_my_tickets',
   title: 'List my Sanka Support tickets',
   description:
-    "List the Sanka Support tickets the connected user opened, plus tickets a teammate shared, in the connected workspace, newest first: id, title, open or closed, channel and whether there is an unread reply. Read only: replying is done in Sanka. Not for Sanka Desk IT requests (desk_*) or Flow ticket records. Use support_get_my_ticket for one ticket's conversation. Tickets in another workspace need switch_workspace first.",
+    "List the Sanka Support tickets the connected user opened, plus tickets a teammate shared, in the connected workspace, newest first: id, title, open or closed, channel and whether there is an unread reply. Read only: replying is done in Sanka. Not for Sanka Bot IT requests (desk_*) or Flow ticket records. Use support_get_my_ticket for one ticket's conversation. Tickets in another workspace need switch_workspace first.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: CUSTOMER_THREADS_PATH,

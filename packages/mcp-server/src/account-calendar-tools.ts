@@ -27,7 +27,7 @@ export const ACCOUNT_CALENDAR_TOOL_NAMES = [
 
 const ERROR_HINTS: Record<string, string> = {
   ZOOM_NOT_CONNECTED:
-    'Connect Zoom in workspace Integrations (or Sanka Desk Zoom settings) to generate Zoom meeting links.',
+    'Connect Zoom in workspace Integrations (or the Zoom settings in Sanka Bot) to generate Zoom meeting links.',
   ZOOM_MEETING_SCOPE_REQUIRED:
     'Reconnect Zoom with meeting-creation permission (meeting:write:meeting:admin) enabled, then try again.',
   ZOOM_HOST_NOT_FOUND: 'The signed-in user email must match a Zoom user in the connected Zoom account.',
