@@ -3,6 +3,7 @@ import {
   crmCancelCalendarAttendanceTool,
   crmCheckCalendarAvailabilityTool,
   crmCreateAbsenceTool,
+  crmCreateAttendanceRecordTool,
   crmCreateCalendarAttendanceTool,
   crmCreatePayrollJournalEntryTool,
   crmDownloadPayrollPayslipPDFTool,
@@ -124,10 +125,12 @@ const v2Requests: V2RequestCase[] = [
         method: 'POST',
         url: 'http://localhost:5000/api/v2/public/absences',
         body: {
-          worker_id: 'worker-1',
-          start_date: '2026-05-22',
-          end_date: '2026-05-22',
-          absence_type: 'pto',
+          properties: {
+            'standard:worker_id': 'worker-1',
+            'standard:start_date': '2026-05-22',
+            'standard:end_date': '2026-05-22',
+            'standard:absence_type': 'pto',
+          },
         },
       },
     ],
@@ -140,6 +143,28 @@ const v2Requests: V2RequestCase[] = [
       {
         method: 'GET',
         url: 'http://localhost:5000/api/v2/public/attendance-records?limit=5&page=1&search=Daily',
+      },
+    ],
+  },
+  {
+    name: 'creates an attendance record',
+    tool: crmCreateAttendanceRecordTool,
+    args: {
+      name: 'Daily standup',
+      subtracks: [{ activity_track_type: 'work', hours: 2 }],
+      custom_fields: { 'field-1': 'Tokyo' },
+    },
+    expectedRequests: [
+      {
+        method: 'POST',
+        url: 'http://localhost:5000/api/v2/public/attendance-records',
+        body: {
+          properties: {
+            'standard:name': 'Daily standup',
+            'standard:subtracks': [{ activity_track_type: 'work', hours: 2 }],
+            'custom_property:field-1': 'Tokyo',
+          },
+        },
       },
     ],
   },

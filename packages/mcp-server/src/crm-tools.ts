@@ -12201,9 +12201,26 @@ const buildPayrollPayslipDownloadParams = (args: Record<string, unknown> | undef
   return { runID, params };
 };
 
+// The public absence and attendance record routes read a record's fields from `properties`: a
+// standard field keyed `standard:<name>`, a custom field `custom_property:<field id>`. Fields sent
+// flat are ignored.
+const buildRecordPropertiesBody = (
+  standardFields: Record<string, unknown>,
+  customFields?: Record<string, unknown>,
+) => {
+  const properties: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(standardFields)) {
+    properties[`standard:${key}`] = value;
+  }
+  for (const [key, value] of Object.entries(customFields ?? {})) {
+    properties[key.startsWith('custom_property:') ? key : `custom_property:${key}`] = value;
+  }
+  return { properties };
+};
+
 const buildAbsenceMutationBody = (args: Record<string, unknown> | undefined) => {
-  const body: Record<string, unknown> = {};
-  assignStringFields(body, args, [
+  const fields: Record<string, unknown> = {};
+  assignStringFields(fields, args, [
     'worker_id',
     'start_date',
     'end_date',
@@ -12212,8 +12229,8 @@ const buildAbsenceMutationBody = (args: Record<string, unknown> | undefined) => 
     'requester_name',
     'note',
   ]);
-  assignIntegerFields(body, args, ['requested_by_user_id', 'approved_by_user_id']);
-  return body;
+  assignIntegerFields(fields, args, ['requested_by_user_id', 'approved_by_user_id']);
+  return buildRecordPropertiesBody(fields);
 };
 
 const buildAttendanceRecordListParams = (args: Record<string, unknown> | undefined) => {
@@ -12223,19 +12240,15 @@ const buildAttendanceRecordListParams = (args: Record<string, unknown> | undefin
 };
 
 const buildAttendanceRecordMutationBody = (args: Record<string, unknown> | undefined) => {
-  const body: Record<string, unknown> = {};
-  assignStringFields(body, args, ['external_id', 'name', 'control_time_mode']);
-  assignIntegerFields(body, args, ['assignee_user_id']);
-  assignBooleanFields(body, args, ['timetracker_toggle']);
+  const fields: Record<string, unknown> = {};
+  assignStringFields(fields, args, ['external_id', 'name', 'control_time_mode']);
+  assignIntegerFields(fields, args, ['assignee_user_id']);
+  assignBooleanFields(fields, args, ['timetracker_toggle']);
   const subtracks = readObjectArray(args?.['subtracks']);
   if (subtracks && subtracks.length > 0) {
-    body['subtracks'] = subtracks;
+    fields['subtracks'] = subtracks;
   }
-  const customFields = readRecord(args?.['custom_fields']);
-  if (customFields) {
-    body['custom_fields'] = customFields;
-  }
-  return body;
+  return buildRecordPropertiesBody(fields, readRecord(args?.['custom_fields']));
 };
 
 const buildPayrollProfileBody = (args: Record<string, unknown> | undefined) => {
