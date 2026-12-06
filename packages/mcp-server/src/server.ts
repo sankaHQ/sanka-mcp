@@ -392,6 +392,7 @@ import {
 } from './watchtower-tools';
 import { goalsTools } from './goals-tools';
 import { presentationTools } from './presentation-tools';
+import { partnerAgentTools } from './partner-agent-tools';
 import { talentTools } from './talent-tools';
 import { createWorkflowTool, runWorkflowTool, updateWorkflowTool } from './workflow-tools';
 import {
@@ -1024,6 +1025,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
   }
   includedTools.push(
     getCapabilityGuidanceTool,
+    ...partnerAgentTools,
     ...talentTools,
     getCargoCatalogTool,
     importCargoCatalogTool,
