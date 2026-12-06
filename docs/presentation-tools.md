@@ -2,8 +2,8 @@
 
 Fifteen hosted MCP tools build, preview, illustrate and export Sanka Doc presentations: slide
 decks stored as Docs (`sanka.deck/v1`), in a Sanka migration program's Docs when a call passes
-`program_id`, else in Sanka Flow Docs. They call the public developer API through the client's
-`client.public.presentations` (Sanka Flow Docs) and `client.public.programPresentations`
+`program_id`, else in Sanka Docs. They call the public developer API through the client's
+`client.public.presentations` (Sanka Docs) and `client.public.programPresentations`
 (program Docs) resources in `src/resources/public/presentations.ts`. The API owns the catalog,
 deck, op, image and export validation, permissions and the `docs-presentations` feature flag. The
 contract and agent loop are in the workspace spec `docs/architecture/sanka-doc-presentations.md`
@@ -39,7 +39,7 @@ The client also has `cancelExport` (`POST …/exports/{export_id}/cancel`), whic
   `folderId`, `sourceRef`, `expectedRevision`, `slideIds`, `includeHidden`, `includeNotes`). Slides,
   ops and decks pass through unchanged. Published tool names and input schemas only gain optional
   inputs and enum values, except that `program_id` must not be blank (a blank one used to route to
-  Sanka Flow Docs) and the new image upload start tool requires `content_base64_length`.
+  Sanka Docs) and the new image upload start tool requires `content_base64_length`.
 - `create_presentation` takes at most one of `slides` (wrapped in a `sanka.deck/v1` deck with the
   optional `footer`), `markdown` and `source_doc_id` (a Markdown Doc of the same Docs to convert);
   with none the API starts one title slide. It always sends `pageSize` (`page_size`, default

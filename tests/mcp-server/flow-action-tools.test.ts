@@ -99,7 +99,7 @@ describe('Flow Action tools', () => {
       status: 'enqueued',
       company_count: 2,
       run_id: RUN_ID,
-      action_history_url: 'https://flow.sanka.com/10101010/crm/companies/actions?action_tab=history',
+      action_history_url: 'https://app.sanka.com/10101010/crm/companies/actions?action_tab=history',
     });
   });
 

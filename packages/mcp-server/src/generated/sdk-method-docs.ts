@@ -3786,8 +3786,8 @@ export const sdkMethodDocs: SdkMethodDoc[] = [
     name: 'list',
     httpMethod: 'get',
     endpoint: '/api/v2/public/documents/presentations',
-    summary: 'List Sanka Flow presentations, most recently updated first (metadata only, no decks).',
-    description: 'List Sanka Flow presentations, most recently updated first (metadata only, no decks).',
+    summary: 'List Sanka presentations, most recently updated first (metadata only, no decks).',
+    description: 'List Sanka presentations, most recently updated first (metadata only, no decks).',
     signature:
       'client.public.presentations.list(params?: PresentationListParams | null | undefined, options?: RequestOptions): APIPromise<PresentationList>',
     params: [

@@ -172,6 +172,7 @@ const DESK_ACTION_SYSTEM_TERMS = [
   'azure ad',
   'slack',
   'zoom',
+  'sanka',
   'sanka flow',
 ];
 const DESK_ACTION_CHANGE_TERMS = [
@@ -1006,7 +1007,7 @@ const buildGuidance = (
         '2. Outline first: one message per slide, a title that states the point, at most 6 bullets of at most 80 characters (40 in Japanese). Keep supplied facts, names and numbers exact and never invent figures; write Japanese decks in です・ます.',
         '3. Choose blocks by content shape (table for lookup, cards for parallel items, steps for a process, timeline for dates, stats for numbers), with at most one accent emphasis per slide. Use page_size a4-landscape for printed proposals and 16:9 for screens.',
         "4. Layouts place blocks by default. Use a free slide (positioning: free, a frame per block) only when the user asks for exact placement, overlapping elements (text over a photo), shapes and arrows, or a given design, and only when get_presentation_catalog says free placement is available. On a free slide keep boxes in the catalog's freeform safe area, align them to its 12-column grid, leave at least 16 px between boxes, prefer sizing auto for text, keep theme text sizes unless asked and rotate only when asked. Convert an existing slide with the set_slide_positioning op: without frames the server keeps every block where it is drawn, and on RENDER_UNAVAILABLE pass the frames yourself. Preview every free slide and fix SLIDE_OVERFLOW, FRAMES_OVERLAP and FRAME_OFF_STAGE before exporting.",
-        "5. create_presentation with slides, markdown or source_doc_id (program_id for a migration program's Docs, omitted for Sanka Flow Docs), then preview_presentation in batches of six. Fix every SLIDE_OVERFLOW by shortening, splitting or changing the layout, and preview the changed slides again.",
+        "5. create_presentation with slides, markdown or source_doc_id (program_id for a migration program's Docs, omitted for Sanka Docs), then preview_presentation in batches of six. Fix every SLIDE_OVERFLOW by shortening, splitting or changing the layout, and preview the changed slides again.",
         "6. Images go in after the deck exists: upload the file with start_presentation_image_upload, append_presentation_image_upload_chunk and finish_presentation_image_upload, or import a public https URL with import_presentation_image, then put the asset_id with alt text in an image block or accent with update_presentation. For a flow, swimlane or architecture, draw a Sanka diagram (create_ferry_diagram) and show it with a sankaDiagram block {diagramId, alt}: it always shows the diagram's latest revision. export_ferry_diagram_image renders a diagram to PNG; import_presentation_diagram_image stores that image in a deck for an ordinary image block.",
         '7. Before editing a deck people may have changed, get_presentation and use its revision; on PRESENTATION_REVISION_CONFLICT re-read and re-apply only your change. Do not delete slides you did not create unless asked.',
         '8. export_presentation (pptx or pdf), poll get_presentation_export until completed, then give the user app_url and app_download_url, or pass the file itself through with download_presentation_export.',

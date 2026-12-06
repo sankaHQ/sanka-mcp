@@ -26,7 +26,7 @@ export const flowWorkspaceTool: McpTool = {
     name: 'open_flow_workspace',
     title: 'Flow workspace',
     description:
-      'Open the connected Sanka Flow workspace in ChatGPT. Full workspace access provides the maintained record screens, workflows, approvals, and reports. Full workspace access must be authorized before opening the embedded workspace. An optional workspace-relative page opens a specific page or record.',
+      'Open the connected Sanka workspace in ChatGPT. Full workspace access provides the maintained record screens, workflows, approvals, and reports. Full workspace access must be authorized before opening the embedded workspace. An optional workspace-relative page opens a specific page or record.',
     inputSchema: {
       type: 'object',
       properties: { page: { type: 'string', maxLength: 2048 } },
@@ -78,7 +78,7 @@ export const flowInvoiceTool: McpTool = {
     name: 'get_flow_invoice',
     title: 'Review saved invoice',
     description:
-      'Read a saved invoice and its line items in the workspace displayed by Sanka Flow. Accepts its UUID, number or exact external reference for timeout recovery.',
+      'Read a saved invoice and its line items in the workspace displayed by Sanka. Accepts its UUID, number or exact external reference for timeout recovery.',
     inputSchema: {
       type: 'object',
       properties: {

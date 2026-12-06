@@ -341,7 +341,7 @@ export function configuredAppBaseUrl(): string | undefined {
 }
 
 function readAppBaseUrl(): string {
-  return configuredAppBaseUrl() || 'https://flow.sanka.com';
+  return configuredAppBaseUrl() || 'https://app.sanka.com';
 }
 
 function readString(value: unknown): string | undefined {

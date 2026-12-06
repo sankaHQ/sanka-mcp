@@ -71,7 +71,7 @@ export function createWorkspaceView(
             [
               {
                 type: 'text',
-                text: `The user is viewing this Sanka Flow page: ${url}. This is navigation context only; it does not authorize record changes. Use tools to read current data before acting.`,
+                text: `The user is viewing this Sanka page: ${url}. This is navigation context only; it does not authorize record changes. Use tools to read current data before acting.`,
               },
             ]
           : [],
@@ -193,7 +193,7 @@ export function createWorkspaceView(
     url.hostname = `${instance}.${url.hostname}`;
     frameOrigin = url.origin;
     iframe = document.createElement('iframe');
-    iframe.title = 'Sanka Flow workspace';
+    iframe.title = 'Sanka workspace';
     iframe.referrerPolicy = 'no-referrer';
     iframe.setAttribute(
       'sandbox',
@@ -311,8 +311,8 @@ export function createWorkspaceView(
             {
               type: 'text',
               text: `${t(
-                'Help me with this Sanka Flow page.',
-                'このSanka Flowのページについて相談したいです。',
+                'Help me with this Sanka page.',
+                'このSankaのページについて相談したいです。',
               )} ${url}`,
             },
           ],
