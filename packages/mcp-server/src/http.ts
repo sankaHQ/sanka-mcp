@@ -15,6 +15,7 @@ import {
 import { getLogger } from './logger';
 import { McpClientInfo, valueLooksLikeClaude, valueLooksLikeCodex } from './mcp-client-info';
 import { McpOptions } from './options';
+import { handlePartnerStreamableRequest, PARTNER_MCP_PATH } from './partner-http';
 import { ToolProfile } from './profile';
 import { expressErrorLogger, expressRequestLogger } from './http-logging';
 import { initMcpServer, newMcpServer } from './server';
@@ -711,6 +712,12 @@ export const streamableHTTPApp = ({
     app.post(routePath, streamableHandler);
     app.delete(routePath, streamableHandler);
   }
+  const partnerStreamableHandler = handlePartnerStreamableRequest({
+    apiBaseUrl: clientOptions.baseURL ?? undefined,
+  });
+  app.get(PARTNER_MCP_PATH, declineStandaloneSseStream);
+  app.post(PARTNER_MCP_PATH, partnerStreamableHandler);
+  app.delete(PARTNER_MCP_PATH, partnerStreamableHandler);
   app.use(expressErrorLogger());
   app.use(((error: unknown, _req, res, next) => {
     if (res.headersSent) {
