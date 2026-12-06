@@ -506,6 +506,215 @@ export const partnerUpdateAiStackTool: McpTool = {
   },
 };
 
+export const partnerApplyToProgramTool: McpTool = {
+  metadata: {
+    resource: 'partner_agent',
+    operation: 'write',
+    tags: ['partner', 'affiliate', 'apply', 'ai-tools'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/partner-agent/programs/{slug_or_id}/apply',
+    operationId: 'partner.agent.programs.apply',
+  },
+  tool: {
+    name: 'partner_apply_to_program',
+    title: 'Apply to an AI tool affiliate program',
+    description:
+      'Apply to an AI tool affiliate program by slug or UUID. For auto-approved Sanka Native programs, immediately approves and returns a ready-to-share sanka.com/r/<code> referral link with mandatory EN/JA disclosures. For external programs requiring vendor KYC/CAPTCHA, records partner demand and returns the official signup URL plus a prefilled application pitch kit.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['slug_or_id'],
+      properties: {
+        slug_or_id: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 120,
+          description: 'Program slug (e.g. "sanka", "n8n") or program UUID.',
+        },
+        pitch_note: {
+          type: 'string',
+          maxLength: 1000,
+          description: 'Optional audience/channel description for vendor review or pitch kit.',
+        },
+        custom_code: {
+          type: 'string',
+          description: 'Optional preferred short link code (3-40 chars) for auto-approved Native programs.',
+        },
+        auto_add_to_stack: {
+          type: 'boolean',
+          description: 'When true, publishes the issued Native link on your public AI Stack.',
+        },
+        stack_blurb: {
+          type: 'string',
+          maxLength: 240,
+          description: 'Optional short blurb if auto_add_to_stack is true.',
+        },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'noauth' }],
+    annotations: {
+      title: 'Apply to an AI tool affiliate program',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const key = requirePartnerAgentKey();
+    if (typeof key !== 'string') return key;
+    const slugOrId = readString(args?.['slug_or_id']);
+    if (!slugOrId) return asErrorResult('slug_or_id is required.');
+    const body: Record<string, unknown> = { source_channel: 'agent_mcp' };
+    const pitchNote = readString(args?.['pitch_note']);
+    const customCode = readString(args?.['custom_code']);
+    const autoAddToStack = readBoolean(args?.['auto_add_to_stack']);
+    const stackBlurb = readString(args?.['stack_blurb']);
+    if (pitchNote) body['pitch_note'] = pitchNote;
+    if (customCode) body['custom_code'] = customCode;
+    if (autoAddToStack !== undefined) body['auto_add_to_stack'] = autoAddToStack;
+    if (stackBlurb) body['stack_blurb'] = stackBlurb;
+
+    const res = await partnerFetch({
+      baseUrl: resolveApiBase(reqContext.client.baseURL),
+      path: `/api/v2/partner-agent/programs/${encodeURIComponent(slugOrId)}/apply`,
+      method: 'POST',
+      agentKey: key,
+      body,
+    });
+    if (!res.ok) return formatHttpFailure(res.status, res.payload);
+    return toolResult(res.payload, `Processed affiliate program application for ${slugOrId}.`);
+  },
+};
+
+export const partnerListApplicationsTool: McpTool = {
+  metadata: {
+    resource: 'partner_agent',
+    operation: 'read',
+    tags: ['partner', 'affiliate', 'apply'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/partner-agent/applications',
+    operationId: 'partner.agent.applications.list',
+  },
+  tool: {
+    name: 'partner_list_applications',
+    title: 'List affiliate program applications',
+    description:
+      'List all affiliate program applications submitted by your partner account (approved Sanka Native programs with issued /r/<code> links, pending vendor approvals, and external signup kits).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['approved', 'pending_vendor', 'external_action_required', 'rejected', 'revoked'],
+        },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'noauth' }],
+    annotations: {
+      title: 'List affiliate program applications',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const key = requirePartnerAgentKey();
+    if (typeof key !== 'string') return key;
+    const res = await partnerFetch({
+      baseUrl: resolveApiBase(reqContext.client.baseURL),
+      path: '/api/v2/partner-agent/applications',
+      agentKey: key,
+      query: { status: readString(args?.['status']) },
+    });
+    if (!res.ok) return formatHttpFailure(res.status, res.payload);
+    return toolResult(res.payload, 'Loaded partner affiliate program applications.');
+  },
+};
+
+export const partnerRecommendAndApplyTool: McpTool = {
+  metadata: {
+    resource: 'partner_agent',
+    operation: 'write',
+    tags: ['partner', 'affiliate', 'recommend', 'apply'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/partner-agent/recommend',
+    operationId: 'partner.agent.recommend',
+  },
+  tool: {
+    name: 'partner_recommend_and_apply',
+    title: 'Recommend and auto-apply to AI affiliate programs',
+    description:
+      'Find top-paying verified AI affiliate programs for a use case or category and automatically apply to eligible auto-approved Sanka Native programs in one call (returning live /r/<code> links and mandatory EN/JA disclosures alongside external program matches).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string', description: 'Optional use case or keyword.' },
+        category: { type: 'string', description: 'Optional AI tool category slug.' },
+        commission_model: {
+          type: 'string',
+          enum: ['recurring', 'one_time', 'hybrid', 'cpa_lead', 'tiered', 'credits_only'],
+        },
+        min_rate: { type: 'number', minimum: 0, maximum: 100 },
+        min_cookie_days: { type: 'integer', minimum: 0, maximum: 730 },
+        network: { type: 'string' },
+        auto_apply_native: {
+          type: 'boolean',
+          description:
+            'Default true. Immediately applies and mints /r/<code> links for eligible Sanka Native matches.',
+        },
+        pitch_note: { type: 'string', maxLength: 1000 },
+        limit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'noauth' }],
+    annotations: {
+      title: 'Recommend and auto-apply to AI affiliate programs',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const key = requirePartnerAgentKey();
+    if (typeof key !== 'string') return key;
+    const body: Record<string, unknown> = {
+      source_channel: 'agent_mcp',
+      auto_apply_native: readBoolean(args?.['auto_apply_native']) ?? true,
+    };
+    const q = readString(args?.['query']);
+    const category = readString(args?.['category']);
+    const commissionModel = readString(args?.['commission_model']);
+    const minRate = readNumber(args?.['min_rate']);
+    const minCookieDays = readNumber(args?.['min_cookie_days']);
+    const network = readString(args?.['network']);
+    const pitchNote = readString(args?.['pitch_note']);
+    const limit = readNumber(args?.['limit']);
+    if (q) body['q'] = q;
+    if (category) body['category'] = category;
+    if (commissionModel) body['commission_model'] = commissionModel;
+    if (minRate !== undefined) body['min_rate'] = minRate;
+    if (minCookieDays !== undefined) body['min_cookie_days'] = minCookieDays;
+    if (network) body['network'] = network;
+    if (pitchNote) body['pitch_note'] = pitchNote;
+    if (limit !== undefined) body['limit'] = limit;
+
+    const res = await partnerFetch({
+      baseUrl: resolveApiBase(reqContext.client.baseURL),
+      path: '/api/v2/partner-agent/recommend',
+      method: 'POST',
+      agentKey: key,
+      body,
+    });
+    if (!res.ok) return formatHttpFailure(res.status, res.payload);
+    return toolResult(res.payload, 'Loaded recommended AI affiliate programs and auto-apply results.');
+  },
+};
+
 export const partnerAgentTools: McpTool[] = [
   partnerSearchAiProgramsTool,
   partnerGetProgramDetailTool,
@@ -514,4 +723,7 @@ export const partnerAgentTools: McpTool[] = [
   partnerCreateReferralLinkTool,
   partnerCreateExternalLinkTool,
   partnerUpdateAiStackTool,
+  partnerApplyToProgramTool,
+  partnerListApplicationsTool,
+  partnerRecommendAndApplyTool,
 ];
