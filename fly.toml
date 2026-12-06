@@ -34,6 +34,7 @@ primary_region = "nrt"
     timeout = "5s"
 
 [[vm]]
+  # 7d prod telemetry: 296 MiB max RAM and 0.2% avg CPU (p95 0.7%).
   cpu_kind = "shared"
   cpus = 1
-  memory = "1gb"
+  memory = "512mb"
