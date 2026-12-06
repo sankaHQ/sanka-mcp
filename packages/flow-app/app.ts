@@ -1,10 +1,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { createWorkspaceView } from './workspace';
 
-const app = new App(
-  { name: 'Sanka Flow', version: '0.4.1' },
-  { availableDisplayModes: ['inline', 'fullscreen'] },
-);
+const app = new App({ name: 'Sanka', version: '0.4.1' }, { availableDisplayModes: ['inline', 'fullscreen'] });
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ?
@@ -66,8 +63,8 @@ function renderWorkspace(result: ToolResult) {
           'この操作の権限がありません。ワークスペースの管理者に確認してください。',
         )
       : t(
-          'Unable to load Sanka Flow. Refresh and try again.',
-          'Sanka Flowを読み込めませんでした。再読み込みしてください。',
+          'Unable to load Sanka. Refresh and try again.',
+          'Sankaを読み込めませんでした。再読み込みしてください。',
         );
     const reference = text(data['ctx_id']) || text(record(data['meta'])['ctx_id']);
     throw new Error(reference ? `${message} (${reference})` : message);
@@ -95,9 +92,7 @@ async function run(action: () => Promise<void>) {
     status('');
   } catch (error) {
     status(
-      error instanceof Error ?
-        error.message
-      : t('Unable to load Sanka Flow.', 'Sanka Flowを読み込めませんでした。'),
+      error instanceof Error ? error.message : t('Unable to load Sanka.', 'Sankaを読み込めませんでした。'),
     );
   } finally {
     setBusy(false);
@@ -133,9 +128,7 @@ app.addEventListener('toolresult', (result) => {
     renderWorkspace(result);
   } catch (error) {
     status(
-      error instanceof Error ?
-        error.message
-      : t('Unable to load Sanka Flow.', 'Sanka Flowを読み込めませんでした。'),
+      error instanceof Error ? error.message : t('Unable to load Sanka.', 'Sankaを読み込めませんでした。'),
     );
   }
 });
@@ -151,8 +144,8 @@ void app
     setBusy(true);
     status(
       t(
-        'Open Sanka Flow from the plugin in ChatGPT to connect.',
-        'ChatGPTのプラグインからSanka Flowを開いてください。',
+        'Open Sanka from the plugin in ChatGPT to connect.',
+        'ChatGPTのプラグインからSankaを開いてください。',
       ),
     );
   });

@@ -1,5 +1,5 @@
 // Sanka Doc presentations: slide decks in a Sanka migration program's Docs (with program_id) or in
-// Sanka Flow Docs (without), through the public developer API (client.public.programPresentations
+// Sanka Docs (without), through the public developer API (client.public.programPresentations
 // and client.public.presentations). Deck, op, image and export validation belongs to the API.
 import type {
   Presentation,
@@ -82,7 +82,7 @@ const PROGRAM_ID_PROPERTY = {
     minLength: 1,
     pattern: '\\S',
     description:
-      "Sanka program UUID when the deck belongs to a migration program's Docs. Omit it for Sanka Flow Docs, and pass the same value on every call for one deck.",
+      "Sanka program UUID when the deck belongs to a migration program's Docs. Omit it for Sanka Docs, and pass the same value on every call for one deck.",
   },
 };
 
@@ -170,7 +170,7 @@ const CREATE_INPUT_SCHEMA = {
       type: 'string',
       minLength: 1,
       description:
-        'A Markdown Doc in the same Docs (same program_id, or Sanka Flow Docs) to convert, instead of slides; the Doc itself is unchanged.',
+        'A Markdown Doc in the same Docs (same program_id, or Sanka Docs) to convert, instead of slides; the Doc itself is unchanged.',
     },
     theme: {
       type: 'object',
@@ -346,7 +346,7 @@ const PRESENTATION_PROPERTIES = {
   presentation_id: { type: 'string' },
   title: { type: 'string' },
   revision: { type: 'integer' },
-  product: { type: 'string', description: 'sanka (a migration program Doc) or flow (a Sanka Flow Doc).' },
+  product: { type: 'string', description: 'sanka (a migration program Doc) or flow (a Sanka Doc).' },
   program_id: NULLABLE_STRING_SCHEMA,
   slide_count: { type: 'integer' },
   app_url: { type: 'string', description: 'The Docs page with the deck open.' },
@@ -556,7 +556,7 @@ const defined = (entries: JsonRecord): JsonRecord =>
 const plural = (count: unknown, noun: string, nouns = `${noun}s`): string =>
   `${count} ${count === 1 ? noun : nouns}`;
 
-// A deck's Docs: a Sanka program's when program_id is given, else Sanka Flow Docs.
+// A deck's Docs: a Sanka program's when program_id is given, else Sanka Docs.
 const presentationDocs = (reqContext: McpRequestContext, args: ToolArgs) => {
   const programID = readString(args?.['program_id']);
   const flow = reqContext.client.public.presentations;
@@ -781,14 +781,14 @@ const failureHint = ({ code, status, details: rawDetails }: Failure): string => 
     case 'DOCUMENT_KIND_MISMATCH':
       return ' That id or source_ref belongs to a Markdown Doc, not a presentation; use the Docs tools for it.';
     case 'DOCUMENT_FOLDER_CONFLICT':
-      return " folder_id must be a folder of the same Docs: pass program_id for a migration program's Docs, or omit it for Sanka Flow Docs.";
+      return " folder_id must be a folder of the same Docs: pass program_id for a migration program's Docs, or omit it for Sanka Docs.";
     case 'IDEMPOTENCY_KEY_REUSED':
       return ' Use a new idempotency_key for this presentation.';
     case 'RATE_LIMITED':
       return ` Wait ${details['retryAfterSeconds'] ?? 60} seconds before trying again.`;
   }
   if (status === 404) {
-    return " Check the ids, and pass program_id for a deck in a Sanka program's Docs or omit it for Sanka Flow Docs.";
+    return " Check the ids, and pass program_id for a deck in a Sanka program's Docs or omit it for Sanka Docs.";
   }
   if (status === 403) {
     return ' Presentations may be off for this workspace, or the user cannot use these Docs.';
@@ -1140,7 +1140,7 @@ export const listPresentationsTool = definePresentationTool({
   name: 'list_presentations',
   title: 'List presentations',
   description:
-    "List presentations (slide decks) in Sanka Docs, most recently updated first: titles, presentation_ids, revisions, slide counts, page sizes and app links, without the decks. Pass program_id for a migration program's Docs, or omit it for Sanka Flow Docs; folder_id narrows the list to one Docs folder. Page with cursor.",
+    "List presentations (slide decks) in Sanka Docs, most recently updated first: titles, presentation_ids, revisions, slide counts, page sizes and app links, without the decks. Pass program_id for a migration program's Docs, or omit it for Sanka Docs; folder_id narrows the list to one Docs folder. Page with cursor.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: FLOW_PATH,
@@ -1160,7 +1160,7 @@ export const listPresentationsTool = definePresentationTool({
     );
     const presentations = page.presentations.map(listedPresentation);
     const nextCursor = page.nextCursor ?? null;
-    const docs = readString(args?.['program_id']) ? 'this program' : 'Sanka Flow Docs';
+    const docs = readString(args?.['program_id']) ? 'this program' : 'Sanka Docs';
     const text = [
       presentations.length > 0 ?
         `${plural(presentations.length, 'presentation')} in ${docs}, most recently updated first:`
@@ -1183,7 +1183,7 @@ export const createPresentationTool = definePresentationTool({
   name: 'create_presentation',
   title: 'Create presentation',
   description:
-    "Create a presentation (slide deck) in Sanka Docs: pass program_id for a migration program's Docs, or omit it for Sanka Flow Docs. Call get_presentation_catalog first and plan the outline: one message per slide, a title that states the point, at most 6 bullets. Give the content as slides (deck JSON, for control), markdown (for speed) or source_doc_id (a Markdown Doc to convert); use page_size a4-landscape for printed proposals. Slides use layouts by default: write a free slide (positioning free, a frame per block, sized from the catalog's freeform section) only when the user asks for exact placement, overlapping elements, shapes or arrows; markdown and source_doc_id always produce layout slides. Keep supplied facts and numbers exact and never invent figures; write Japanese decks in です・ます. Add images after creating; show a saved Sanka diagram with a sankaDiagram block (its diagramId from list_ferry_diagrams), which stays in sync with the diagram. Then check the slides with preview_presentation. Needs expected_workspace_id from current_workspace.",
+    "Create a presentation (slide deck) in Sanka Docs: pass program_id for a migration program's Docs, or omit it for Sanka Docs. Call get_presentation_catalog first and plan the outline: one message per slide, a title that states the point, at most 6 bullets. Give the content as slides (deck JSON, for control), markdown (for speed) or source_doc_id (a Markdown Doc to convert); use page_size a4-landscape for printed proposals. Slides use layouts by default: write a free slide (positioning free, a frame per block, sized from the catalog's freeform section) only when the user asks for exact placement, overlapping elements, shapes or arrows; markdown and source_doc_id always produce layout slides. Keep supplied facts and numbers exact and never invent figures; write Japanese decks in です・ます. Add images after creating; show a saved Sanka diagram with a sankaDiagram block (its diagramId from list_ferry_diagrams), which stays in sync with the diagram. Then check the slides with preview_presentation. Needs expected_workspace_id from current_workspace.",
   operation: 'write',
   httpMethod: 'post',
   httpPath: FLOW_PATH,
@@ -1232,7 +1232,7 @@ export const getPresentationTool = definePresentationTool({
   name: 'get_presentation',
   title: 'Get presentation',
   description:
-    "Read a presentation: its revision, slide count, app_url and, by default, the full deck JSON with the slide and block ids that update_presentation ops use (include=outline returns a short Markdown outline instead). Pass the deck's program_id for a migration program's Docs; omit it for Sanka Flow Docs. Read the deck again before editing one that people may have changed.",
+    "Read a presentation: its revision, slide count, app_url and, by default, the full deck JSON with the slide and block ids that update_presentation ops use (include=outline returns a short Markdown outline instead). Pass the deck's program_id for a migration program's Docs; omit it for Sanka Docs. Read the deck again before editing one that people may have changed.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: PRESENTATION_PATH,
@@ -1748,7 +1748,7 @@ export const getPresentationExportTool = definePresentationTool({
   name: 'get_presentation_export',
   title: 'Get presentation export',
   description:
-    "Check a presentation export started by export_presentation: its status and progress, warnings, the error when it failed and, once completed, app_download_url, which downloads the file in a browser signed in to Sanka (download_presentation_export passes the file through MCP instead). Pass the deck's program_id for a migration program's Docs; omit it for Sanka Flow Docs.",
+    "Check a presentation export started by export_presentation: its status and progress, warnings, the error when it failed and, once completed, app_download_url, which downloads the file in a browser signed in to Sanka (download_presentation_export passes the file through MCP instead). Pass the deck's program_id for a migration program's Docs; omit it for Sanka Docs.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: EXPORT_PATH,

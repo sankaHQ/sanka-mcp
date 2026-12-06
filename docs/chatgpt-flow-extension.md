@@ -1,4 +1,4 @@
-# Sanka Flow ChatGPT workspace and invoice assistant
+# Sanka ChatGPT workspace and invoice assistant
 
 The full workspace is implemented behind a disabled-by-default flag and awaits
 live acceptance. The private invoice pilot has been released. The panel connects an existing Sanka account,

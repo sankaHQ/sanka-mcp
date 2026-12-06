@@ -7,7 +7,7 @@ import type { ResolvedClientAuth } from '../../packages/mcp-server/src/auth';
 // The host consumes these metadata fields and resource bytes, so this is a public
 // protocol contract, not a source/registration snapshot. No stronger UI host test
 // exercises the Sanka dispatcher, scope enforcement, and HTTP response together.
-describe('Sanka Flow MCP App protocol', () => {
+describe('Sanka MCP App protocol', () => {
   const priorFlag = process.env['SANKA_MCP_FLOW_APP_ENABLED'];
   const priorWorkspaceFlag = process.env['SANKA_MCP_FLOW_WORKSPACE_ENABLED'];
   beforeAll(() => configureLogger({ level: 'error', pretty: false }));
@@ -110,7 +110,7 @@ describe('Sanka Flow MCP App protocol', () => {
       const resource = await session.client.readResource({ uri: resources.resources[0]!.uri });
       expect(resource.contents[0]).toMatchObject({
         mimeType: 'text/html;profile=mcp-app',
-        text: expect.stringContaining('<title>Sanka Flow</title>'),
+        text: expect.stringContaining('<title>Sanka</title>'),
       });
       const content = resource.contents[0]!;
       if (!('text' in content)) throw new Error('The Flow app resource must contain HTML text');

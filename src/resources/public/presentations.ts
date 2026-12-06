@@ -1,4 +1,4 @@
-// Maintained public presentations resources: Sanka Doc slide decks (`sanka.deck/v1`) in Sanka Flow
+// Maintained public presentations resources: Sanka Doc slide decks (`sanka.deck/v1`) in Sanka
 // Docs (`client.public.presentations`) and in a Sanka program's Docs
 // (`client.public.programPresentations`). The methods mirror the V2 public developer contract; body
 // fields are camelCase like the API's. Program routes keep their published
@@ -459,7 +459,7 @@ const FLOW_PRESENTATIONS = '/public/documents/presentations';
 const programRequests = (client: Sanka, programID: string) =>
   presentationRequests(client, path`/public/ferry/programs/${programID}/presentations`);
 
-/** Presentations in Sanka Flow Docs. */
+/** Presentations in Sanka Docs. */
 export class Presentations extends APIResource {
   /**
    * The presentation catalog: page sizes, layouts, blocks with their JSON Schemas and limits,
@@ -472,7 +472,7 @@ export class Presentations extends APIResource {
   }
 
   /**
-   * List Sanka Flow presentations, most recently updated first (metadata only, no decks).
+   * List Sanka presentations, most recently updated first (metadata only, no decks).
    */
   list(
     params: PresentationListParams | null | undefined = {},

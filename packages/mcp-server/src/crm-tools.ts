@@ -18055,7 +18055,7 @@ export const crmListContractsTool: McpTool = {
     name: 'list_contracts',
     title: 'List contracts',
     description:
-      'List Sanka Flow contracts in the current workspace, with optional search, status, signer_email, and pagination filters.',
+      'List Sanka contracts in the current workspace, with optional search, status, signer_email, and pagination filters.',
     inputSchema: CONTRACT_LIST_INPUT_SCHEMA,
     outputSchema: LIST_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -26907,7 +26907,7 @@ export const crmCreateTicketTool: McpTool = {
     name: 'create_ticket',
     title: 'Create ticket',
     description:
-      "Create a customer support ticket in Sanka Flow. An employee's IT request goes to desk_create_ticket where Sanka Bot is enabled.",
+      "Create a customer support ticket in Sanka. An employee's IT request goes to desk_create_ticket where Sanka Bot is enabled.",
     inputSchema: TICKET_CREATE_INPUT_SCHEMA,
     outputSchema: TICKET_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],

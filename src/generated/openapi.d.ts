@@ -1428,7 +1428,7 @@ export interface paths {
     };
     /**
      * List Public Flow Presentations
-     * @description Sanka Flow presentations, most recently updated first (metadata only, no decks).
+     * @description Sanka presentations, most recently updated first (metadata only, no decks).
      */
     get: operations['list_public_presentations'];
     put?: never;

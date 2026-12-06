@@ -292,7 +292,7 @@ const cases: Array<{
     ],
   },
   {
-    name: 'create_presentation lays Markdown out as an A4 Sanka Flow deck in a folder, with a theme',
+    name: 'create_presentation lays Markdown out as an A4 Sanka deck in a folder, with a theme',
     tool: createPresentationTool,
     args: {
       title: 'Proposal',

@@ -344,7 +344,7 @@ const resolveChatGPTClientAuth = async ({
   const header = singleHeader(req.headers.authorization) ?? '';
   const token = /^Bearer (sccat_[A-Za-z0-9_-]+)$/i.exec(header)?.[1];
   if (!token || req.headers['x-sanka-api-key']) {
-    throw new AuthenticationError({ message: 'Connect Sanka Flow in ChatGPT to continue.' });
+    throw new AuthenticationError({ message: 'Connect Sanka in ChatGPT to continue.' });
   }
   const origin =
     mcpOptions.internalAuthorizationServerUrl ?
@@ -373,7 +373,7 @@ const resolveChatGPTClientAuth = async ({
       message:
         response.status >= 500 ?
           'Sanka authorization is temporarily unavailable.'
-        : 'Reconnect Sanka Flow in ChatGPT.',
+        : 'Reconnect Sanka in ChatGPT.',
       statusCode: response.status >= 500 ? 503 : 401,
     });
   }

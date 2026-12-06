@@ -12,7 +12,7 @@ const RUN_ID = '6f1c2a90-1b2c-4d3e-8f40-5a6b7c8d9e01';
 const session = () => envelope({ current_workspace: { id: 'ws-1', code: '10101010' } });
 const SESSION_READ = { method: 'GET', url: `${API}/auth/session` };
 const BOUND = { 'x-sanka-expected-workspace-id': 'ws-1', 'x-sanka-mcp': 'true' };
-const CONNECT_URL = 'https://flow.sanka.com/10101010/account/integrations';
+const CONNECT_URL = 'https://app.sanka.com/10101010/account/integrations';
 
 const apiError = (status: number, code: string, message: string, details: unknown = {}) =>
   new Response(JSON.stringify({ success: false, error: { code, message, details } }), {

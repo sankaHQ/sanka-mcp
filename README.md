@@ -1,11 +1,11 @@
 # Sanka MCP Server
 
-The official hosted remote MCP server for Sanka. It lets AI agents handle Sanka Bot tickets, Sanka Flow records, approvals and workflows, and app migrations, with OAuth sign-in.
+The official hosted remote MCP server for Sanka. It lets AI agents handle Sanka Bot tickets, Sanka records, approvals and workflows, and app migrations, with OAuth sign-in.
 
 The server runs at `https://mcp.sanka.com/mcp` over Streamable HTTP. With it, an agent can:
 
 - file and follow tickets with Sanka Bot, Sanka's AI Revenue Agent (formerly Sanka Desk)
-- read and update companies, contacts, deals, orders and invoices in Sanka Flow
+- read and update companies, contacts, deals, orders and invoices in Sanka
 - review approvals and workflow runs
 - plan and verify app migrations with Sanka Migrate
 

@@ -691,7 +691,7 @@ export const workflowWorkspaceHeaders = async (
   const mismatch = (): { error: ToolCallResult } => ({
     error: {
       ...asErrorResult(
-        'The workspace has changed or could not be verified. Refresh Sanka Flow before retrying. No workflow request was sent.',
+        'The workspace has changed or could not be verified. Refresh Sanka before retrying. No workflow request was sent.',
       ),
       structuredContent: { error: 'WORKSPACE_CONTEXT_MISMATCH' },
     },

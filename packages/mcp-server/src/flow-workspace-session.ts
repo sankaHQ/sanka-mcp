@@ -8,7 +8,7 @@ export const flowWorkspaceSessionTool: McpTool = {
     name: 'start_flow_workspace_session',
     title: 'Open full Flow workspace',
     description:
-      'Open the connected workspace in Sanka Flow inside ChatGPT after the user selects Open workspace. Requires prior full-workspace consent. Creates a browser session only; does not change business records. The one-use browser-bound handoff is returned only to the app.',
+      'Open the connected workspace in Sanka inside ChatGPT after the user selects Open workspace. Requires prior full-workspace consent. Creates a browser session only; does not change business records. The one-use browser-bound handoff is returned only to the app.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -33,7 +33,7 @@ export const flowWorkspaceSessionTool: McpTool = {
     const base = flowWorkspaceOrigin();
     // Full workspace access exists only on the ChatGPT connector's own grant.
     if (!base || reqContext.auth?.authMode !== 'oauth_bearer' || !reqContext.auth.oauth.nativeOAuth)
-      return asErrorResult('Open Sanka Flow through the ChatGPT connection.');
+      return asErrorResult('Open Sanka through the ChatGPT connection.');
     const expected = String(args?.['expected_workspace_id'] || '');
     const origin = String(args?.['browser_origin'] || '');
     const challenge = String(args?.['browser_challenge'] || '');
@@ -75,7 +75,7 @@ export const flowWorkspaceSessionTool: McpTool = {
       content: [
         {
           type: 'text',
-          text: 'Opening the connected Sanka Flow workspace. No business records were changed.',
+          text: 'Opening the connected Sanka workspace. No business records were changed.',
         },
       ],
       structuredContent: { workspace_id: expected, status: 'opening' },

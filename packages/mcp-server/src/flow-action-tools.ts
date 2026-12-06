@@ -1,4 +1,4 @@
-// Hand-written tools that run Sanka Flow Actions on companies as the connected person
+// Hand-written tools that run Sanka Actions on companies as the connected person
 // (sanka-api docs/specs/actions/mcp-flow-actions.md). The screen's routes sit outside the public
 // developer OpenAPI contract, so the handlers call raw client paths. Only the Actions in
 // FLOW_ACTIONS can run here: each company costs Sanka credit, so a new one is a decision.
@@ -301,7 +301,7 @@ export const previewFlowActionTool: McpTool = {
   },
   tool: {
     name: 'preview_flow_action',
-    title: 'Preview a Sanka Flow Action',
+    title: 'Preview a Sanka Action',
     description:
       'Use this first when the person asks to find or enrich people, contacts or work e-mails for companies on their list (a rep\'s "leads" usually means those companies), or to fill in company phone numbers and addresses. Do not use deal or HubSpot tools for this unless they named HubSpot, and do not file a Sanka Bot ticket. action=ai_contact_search finds people at each company; find_company_details fills empty Phone Number and Address fields. Choose companies with company_ids, or a view_id or list_id from list_company_lists. This counts them and checks the Action is allowed; nothing runs and no credit is used. Then tell the person how many companies and that each one uses Sanka credit, and call run_flow_action only after they say yes. A ceiling, a daily limit or a workspace without the Action comes back as an error: tell the person and stop. Never split a selection or repeat calls to get around a limit.',
     inputSchema: {
@@ -313,14 +313,14 @@ export const previewFlowActionTool: McpTool = {
     outputSchema: RESULT_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
-      title: 'Preview a Sanka Flow Action',
+      title: 'Preview a Sanka Action',
       readOnlyHint: true,
       destructiveHint: false,
       openWorldHint: false,
     },
   },
   handler: async ({ reqContext, args }) => {
-    const authError = requireAuthentication({ reqContext, toolTitle: 'Preview a Sanka Flow Action' });
+    const authError = requireAuthentication({ reqContext, toolTitle: 'Preview a Sanka Action' });
     if (authError) return authError;
     const prepared = await prepare(reqContext, args);
     if ('error' in prepared) return prepared.error;
@@ -362,9 +362,9 @@ export const runFlowActionTool: McpTool = {
   },
   tool: {
     name: 'run_flow_action',
-    title: 'Run a Sanka Flow Action',
+    title: 'Run a Sanka Action',
     description:
-      "Run a Sanka Flow Action as the connected person, after preview_flow_action and after the person confirmed the company count. Each company uses Sanka credit, so never run without that yes, and pass the count they confirmed as confirmed_company_count: nothing runs if the selection no longer has that many companies. Never loop, batch or split a selection to get around a ceiling or daily limit. ai_contact_search creates no contacts: the people stay in the run's Action history until the person picks them in Flow, so give them action_history_url and never say contacts were created. It looks up no phone numbers. find_company_details writes empty Phone Number and Address fields only, never overwrites, and has no review step. Runs finish in the background: read them with get_flow_action_run.",
+      "Run a Sanka Action as the connected person, after preview_flow_action and after the person confirmed the company count. Each company uses Sanka credit, so never run without that yes, and pass the count they confirmed as confirmed_company_count: nothing runs if the selection no longer has that many companies. Never loop, batch or split a selection to get around a ceiling or daily limit. ai_contact_search creates no contacts: the people stay in the run's Action history until the person picks them in Flow, so give them action_history_url and never say contacts were created. It looks up no phone numbers. find_company_details writes empty Phone Number and Address fields only, never overwrites, and has no review step. Runs finish in the background: read them with get_flow_action_run.",
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -388,14 +388,14 @@ export const runFlowActionTool: McpTool = {
     outputSchema: RESULT_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
-      title: 'Run a Sanka Flow Action',
+      title: 'Run a Sanka Action',
       readOnlyHint: false,
       destructiveHint: false,
       openWorldHint: true,
     },
   },
   handler: async ({ reqContext, args }) => {
-    const authError = requireAuthentication({ reqContext, toolTitle: 'Run a Sanka Flow Action' });
+    const authError = requireAuthentication({ reqContext, toolTitle: 'Run a Sanka Action' });
     if (authError) return authError;
     const confirmed = args?.['confirmed_company_count'];
     if (typeof confirmed !== 'number' || confirmed < 1) {
@@ -561,7 +561,7 @@ export const getFlowActionRunTool: McpTool = {
   },
   tool: {
     name: 'get_flow_action_run',
-    title: 'Get a Sanka Flow Action run',
+    title: 'Get a Sanka Action run',
     description:
       'Read the status and result of a run started with run_flow_action, by its run_id, to tell the person when it is done. Only the person who started a run can read it. For ai_contact_search it returns how many people and work e-mails were found, not their names or addresses, which stay with the person in Flow: give them action_history_url to pick who to add. For find_company_details it returns what was filled for each company. If it has not finished, say so and offer to check again later; do not poll in a loop.',
     inputSchema: {
@@ -576,14 +576,14 @@ export const getFlowActionRunTool: McpTool = {
     outputSchema: RESULT_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
-      title: 'Get a Sanka Flow Action run',
+      title: 'Get a Sanka Action run',
       readOnlyHint: true,
       destructiveHint: false,
       openWorldHint: false,
     },
   },
   handler: async ({ reqContext, args }) => {
-    const authError = requireAuthentication({ reqContext, toolTitle: 'Get a Sanka Flow Action run' });
+    const authError = requireAuthentication({ reqContext, toolTitle: 'Get a Sanka Action run' });
     if (authError) return authError;
     const runID = readString(args?.['run_id']);
     if (!runID) return asErrorResult('`run_id` is required.');
