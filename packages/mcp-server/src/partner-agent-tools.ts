@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { readBoolean, readRecord, readString } from './tool-factories';
 import { asErrorResult, McpTool, ToolCallResult } from './types';
 
@@ -6,10 +8,17 @@ function readNumber(value: unknown): number | undefined {
 }
 
 // Agent-Native Affiliate Network tools (plan/partner-network/phase-0.5-agent-native-spec.md).
-// Public catalog tools work with zero auth; write/account tools authenticate with the scoped
-// Partner Agent API key (`SANKA_PARTNER_AGENT_KEY=skp_live_...`) via Bearer header.
+// Public catalog tools work with zero auth; write/account tools authenticate with a scoped
+// Partner Agent API key (`skp_live_...`) via per-request Remote MCP Bearer header
+// (`https://mcp.sanka.com/partner/mcp`) or `SANKA_PARTNER_AGENT_KEY` env var.
 
 const DEFAULT_API_BASE = 'https://api.sanka.com';
+
+const partnerAgentKeyStorage = new AsyncLocalStorage<string | null>();
+
+export function runWithPartnerAgentKey<T>(key: string | null, fn: () => Promise<T>): Promise<T> {
+  return partnerAgentKeyStorage.run(key, fn);
+}
 
 const OUTPUT_SCHEMA = {
   type: 'object' as const,
@@ -25,6 +34,11 @@ function resolveApiBase(clientBaseUrl: string | undefined): string {
 }
 
 function partnerAgentKey(): string | null {
+  const scoped = partnerAgentKeyStorage.getStore();
+  if (scoped !== undefined) {
+    const trimmed = (scoped || '').trim();
+    return trimmed || null;
+  }
   const value = (process.env['SANKA_PARTNER_AGENT_KEY'] || '').trim();
   return value || null;
 }
@@ -109,7 +123,7 @@ function requirePartnerAgentKey(): string | ToolCallResult {
   const key = partnerAgentKey();
   if (!key) {
     return asErrorResult(
-      'Missing SANKA_PARTNER_AGENT_KEY environment variable. Issue a scoped skp_live_ key at https://partner.sanka.com (API & MCP).',
+      'Missing Partner Agent API key (skp_live_...). Pass `Authorization: Bearer skp_live_...` to https://mcp.sanka.com/partner/mcp or set SANKA_PARTNER_AGENT_KEY. Issue a scoped key at https://partner.sanka.com (API & MCP).',
     );
   }
   return key;
