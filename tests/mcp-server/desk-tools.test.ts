@@ -207,7 +207,7 @@ const cases: Array<{
         total: 3,
       }),
     ],
-    requests: [{ method: 'GET', url: `${MY_TICKETS}?state=closed&limit=5` }],
+    requests: [{ method: 'GET', url: `${MY_TICKETS}?opened=tickets&state=closed&limit=5` }],
     structuredContent: { total: 3, state: 'closed' },
     text: [
       `1 of 3 closed Sanka Bot requests:\n- #12 "Cannot log in to Slack" · closed as resolved · received 2026-10-31T09:00:00Z · id ${TICKET_ID}`,
@@ -218,7 +218,7 @@ const cases: Array<{
     tool: deskListMyTicketsTool,
     args: {},
     responses: [envelope({ items: [], state: 'open', limit: 20, total: 0 })],
-    requests: [{ method: 'GET', url: MY_TICKETS }],
+    requests: [{ method: 'GET', url: `${MY_TICKETS}?opened=tickets` }],
     text: ['No open Sanka Bot requests.'],
   },
   {
@@ -240,6 +240,36 @@ const cases: Array<{
     args: { ticket: TICKET_ID },
     responses: [envelope(detail)],
     requests: [{ method: 'GET', url: `${MY_TICKETS}/${TICKET_ID}` }],
+  },
+  {
+    name: 'desk_get_ticket_status says a chat is not a ticket and names the tickets it touched',
+    tool: deskGetTicketStatusTool,
+    args: { ticket: TICKET_ID },
+    responses: [
+      envelope({
+        ...detail,
+        number: null,
+        reference: TICKET_ID,
+        ticket_opened: false,
+        pending_question: null,
+        tickets: [
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            number: 7,
+            reference: '#7',
+            title: 'Printer jammed',
+            role: 'added_to',
+            state: 'with_specialist',
+            status_group: 'open',
+          },
+        ],
+      }),
+    ],
+    requests: [{ method: 'GET', url: `${MY_TICKETS}/${TICKET_ID}` }],
+    text: [
+      "This is a chat with Sanka Bot, not a ticket: it has no number and is not in the IT team's Tickets.",
+      'Tickets from this chat:\n- #7 "Printer jammed" (this chat was added to it), open',
+    ],
   },
   {
     name: 'desk_get_ticket_status refuses a ticket that is neither a UUID nor a number',
@@ -323,7 +353,7 @@ const cases: Array<{
     tool: deskListMyTicketsTool,
     args: {},
     responses: [deskError(403, 'DESK_NOT_ENABLED', 'Sanka Desk is not enabled for this workspace.')],
-    requests: [{ method: 'GET', url: MY_TICKETS }],
+    requests: [{ method: 'GET', url: `${MY_TICKETS}?opened=tickets` }],
     isError: true,
     text: [
       'Could not read Sanka Bot requests (DESK_NOT_ENABLED): Sanka Desk is not enabled for this workspace.',

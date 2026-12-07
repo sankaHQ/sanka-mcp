@@ -287,6 +287,34 @@ const approvalLines = (pending: JsonRecord | undefined): string[] => {
 };
 
 // The status of one request in a few lines: state, what Sanka Bot asks, its latest message and the page.
+// With the workspace's `desk-chat-without-ticket` flag, a Sanka Bot chat is not a ticket until a
+// change is planned on it, a person takes it or the person asks for one (sanka-api
+// console-and-mcp.md §2). desk_create_ticket always files a ticket.
+const CHAT_ONLY_LINE =
+  "This is a chat with Sanka Bot, not a ticket: it has no number and is not in the IT team's Tickets. It becomes one when a change is planned on it, a person takes it or the person asks for one on the Sanka Bot page.";
+const LINK_ROLES: Record<string, string> = {
+  opened: 'opened by this chat',
+  added_to: 'this chat was added to it',
+  referenced: 'read in this chat',
+};
+
+// The tickets a chat opened, was added to or read, each as it is now.
+const linkedTicketLines = (ticket: JsonRecord): string[] => {
+  const linked = (Array.isArray(ticket['tickets']) ? ticket['tickets'] : [])
+    .map(readRecord)
+    .filter((item): item is JsonRecord => Boolean(item) && item?.['id'] !== ticket['id']);
+  if (linked.length === 0) return [];
+  return [
+    'Tickets from this chat:',
+    ...linked.map(
+      (item) =>
+        `- ${readString(item['reference']) ?? '?'} "${readString(item['title']) ?? ''}" (${
+          LINK_ROLES[readString(item['role']) ?? ''] ?? 'linked'
+        }), ${readString(item['status_group']) ?? '?'}`,
+    ),
+  ];
+};
+
 const describeTicket = (ticket: JsonRecord): string[] => {
   const question = readString(ticket['pending_question']);
   const latest = latestBotMessage(ticket);
@@ -302,6 +330,8 @@ const describeTicket = (ticket: JsonRecord): string[] => {
     `${readString(ticket['reference']) ?? '?'} "${readString(ticket['title']) ?? ''}": ${stateLabel(
       ticket,
     )}.`,
+    ...(ticket['ticket_opened'] === false ? [CHAT_ONLY_LINE] : []),
+    ...linkedTicketLines(ticket),
     ...(question ? [`Sanka Bot asks: ${question}`] : []),
     ...(latestBody && latestBody !== question ?
       [`Latest from Sanka Bot (${readString(latest?.['created_at']) ?? '?'}): ${latestBody}`]
@@ -421,7 +451,7 @@ export const deskCreateTicketTool = defineDeskTool({
   name: 'desk_create_ticket',
   title: 'File an IT request with Sanka Bot',
   description:
-    "File an IT request for the connected user with their company's IT service desk in Sanka Bot: access, accounts, login problems, a joiner or leaver, app settings or an IT question, in the user's own words. For a request about another person, such as a new hire or a leaver, pass their e-mail as subject_email. Sanka Bot may answer, ask follow-up questions or need approvals before anything changes; this tool cannot approve anything. Follow the request with desk_get_ticket_status or on the Sanka Bot page (console_url); Sanka Bot also posts status changes where a request came from, such as Slack or e-mail. Workspaces without Sanka Bot answer DESK_NOT_ENABLED; never file IT requests with create_ticket instead. To retry, pass the client_key of the first attempt; without one, the same text within the hour returns the first request instead of a duplicate.",
+    "File an IT request for the connected user with their company's IT service desk in Sanka Bot: access, accounts, login problems, a joiner or leaver, app settings or an IT question, in the user's own words. For a request about another person, such as a new hire or a leaver, pass their e-mail as subject_email. Sanka Bot may answer, ask follow-up questions or need approvals before anything changes; this tool cannot approve anything. Follow the request with desk_get_ticket_status or on the Sanka Bot page (console_url); Sanka Bot also posts status changes where a request came from, such as Slack or e-mail. It always files a ticket with a number, even where Sanka Bot chats only become tickets when work, a person or the requester needs one. Workspaces without Sanka Bot answer DESK_NOT_ENABLED; never file IT requests with create_ticket instead. To retry, pass the client_key of the first attempt; without one, the same text within the hour returns the first request instead of a duplicate.",
   operation: 'write',
   httpMethod: 'post',
   httpPath: MY_TICKETS_PATH,
@@ -514,7 +544,7 @@ export const deskGetTicketStatusTool = defineDeskTool({
   name: 'desk_get_ticket_status',
   title: 'Get the status of a Sanka Bot request',
   description:
-    "Read one of the connected user's own IT requests with their company's IT service desk in Sanka Bot, including those desk_run_action filed: its state, who it waits for, the question Sanka Bot asks, the latest messages and the Sanka Bot page link. While it waits for approval it gives the approval page (pending_approval.approval_url): give it to the person; never try to approve. state_reason credits_required means the Sanka Credits ran out and the change was cancelled: say so, and that a workspace admin can add credits. Pass the ticket as its UUID or number (#123). Answering, confirming, reopening and approving happen on the Sanka Bot page or where the request came from; these tools cannot do them. Requests filed by other people are not found.",
+    "Read one of the connected user's own IT requests with their company's IT service desk in Sanka Bot, including those desk_run_action filed: its state, who it waits for, the question Sanka Bot asks, the latest messages and the Sanka Bot page link. While it waits for approval it gives the approval page (pending_approval.approval_url): give it to the person; never try to approve. state_reason credits_required means the Sanka Credits ran out and the change was cancelled: say so, and that a workspace admin can add credits. Pass the ticket as its UUID or number (#123). A chat with Sanka Bot that is not a ticket yet (ticket_opened false, no number) is read by its UUID; tickets lists the tickets it opened, was added to or read. Answering, confirming, reopening and approving happen on the Sanka Bot page or where the request came from; these tools cannot do them. Requests filed by other people are not found.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: `${MY_TICKETS_PATH}/{ticket}`,
@@ -573,7 +603,8 @@ export const deskListMyTicketsTool = defineDeskTool({
   },
   outputSchema: LIST_OUTPUT_SCHEMA,
   run: async (reqContext, args) => {
-    const query: Record<string, string | number> = {};
+    // Requests are tickets: a chat that is only a chat with Sanka Bot is not listed.
+    const query: Record<string, string | number> = { opened: 'tickets' };
     const state = readString(args?.['state']);
     if (state) query['state'] = state;
     const limit = args?.['limit'];
