@@ -1,6 +1,8 @@
 import {
   addListMembersTool,
+  buildProspectListTool,
   createNoteTool,
+  createRecordListTool,
   LIST_MEMBERS_PER_CALL,
   listNotesTool,
   listRecordListsTool,
@@ -124,6 +126,126 @@ describe('record list and note tools', () => {
       },
     ]);
     expect(result.structuredContent).toMatchObject({ note: { id: 'n-1', linked_records: 2 } });
+  });
+
+  it('create_record_list posts a static company list with deduplicated initial ids', async () => {
+    const { requests, result } = await sendThroughSDK({
+      tool: createRecordListTool,
+      args: {
+        object_type: 'companies',
+        name: 'Jin Yao Ong – Singapore – Direct Sales Prospects',
+        record_ids: ['co-1', 'co-2', 'co-1'],
+      },
+      responses: [
+        envelope({
+          list: {
+            id: LIST,
+            name: 'Jin Yao Ong – Singapore – Direct Sales Prospects',
+            object_type: 'company',
+            list_type: 'static',
+            visibility: 'workspace',
+            owner: { id: 15, name: 'Jin Yao Ong' },
+            member_count: 2,
+            permissions: { edit: true, edit_members: true, archive: true },
+          },
+          membership: { list_id: LIST, added: 2, already_members: 0, not_found: 0, member_count: 2 },
+        }),
+      ],
+    });
+
+    expect(requests).toEqual([
+      {
+        method: 'POST',
+        url: `${API}/lists`,
+        body: {
+          name: 'Jin Yao Ong – Singapore – Direct Sales Prospects',
+          object_type: 'company',
+          list_type: 'static',
+          visibility: 'workspace',
+          selection: { ids: ['co-1', 'co-2'] },
+        },
+      },
+    ]);
+    expect(result.structuredContent).toMatchObject({
+      list: { id: LIST, member_count: 2 },
+    });
+  });
+
+  it('build_prospect_list posts signal criteria and reports direct link, counts and shortfall', async () => {
+    const { requests, result } = await sendThroughSDK({
+      tool: buildProspectListTool,
+      args: {
+        list_name: 'Jin Yao Ong – Vietnam – Direct Sales Prospects',
+        countries: ['VN'],
+        signals: ['Hiring for sales or sales operations'],
+        limit: 200,
+      },
+      responses: [
+        envelope({
+          list: {
+            id: LIST,
+            name: 'Jin Yao Ong – Vietnam – Direct Sales Prospects',
+            object_type: 'company',
+            list_type: 'static',
+            visibility: 'workspace',
+            owner: { id: 15, name: 'Jin Yao Ong' },
+            member_count: 120,
+            permissions: { edit: true, edit_members: true, archive: true },
+          },
+          list_url: `https://app.sanka.com/39467777/lists/${LIST}`,
+          requested_limit: 200,
+          found_count: 120,
+          added_to_list: 120,
+          already_on_list: 0,
+          existing_crm_matched: 18,
+          newly_created: 102,
+          shortfall: 80,
+          signal_db_count: 6,
+          live_discovery_count: 114,
+          companies: [
+            {
+              company_id: 'co-1',
+              name: 'Base.vn',
+              domain: 'base.vn',
+              country: 'VN',
+              buying_signal: 'Hiring B2B Account Executive',
+              evidence_date: '2026-12-04',
+              source_url: 'https://careers.base.vn/job/1',
+              source: 'live_discovery',
+              crm_status: 'created',
+            },
+          ],
+          notes: [],
+        }),
+      ],
+    });
+
+    expect(requests).toEqual([
+      {
+        method: 'POST',
+        url: `${API}/lists/prospect`,
+        body: {
+          list_name: 'Jin Yao Ong – Vietnam – Direct Sales Prospects',
+          countries: ['VN'],
+          query: '',
+          signals: ['Hiring for sales or sales operations'],
+          limit: 200,
+          include_live_discovery: true,
+          record_signal_notes: true,
+          dry_run: false,
+          visibility: 'workspace',
+        },
+      },
+    ]);
+    const first = result.content[0];
+    const summaryText = first?.type === 'text' ? first.text : '';
+    expect(summaryText).toContain(`https://app.sanka.com/39467777/lists/${LIST}`);
+    expect(summaryText).toContain('Shortfall: 80');
+    expect(result.structuredContent).toMatchObject({
+      list_url: `https://app.sanka.com/39467777/lists/${LIST}`,
+      found_count: 120,
+      shortfall: 80,
+    });
   });
 
   it('list_notes reads only the notes on the record', async () => {

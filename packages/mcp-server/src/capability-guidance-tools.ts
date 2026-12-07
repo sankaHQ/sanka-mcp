@@ -702,6 +702,40 @@ const isAppBuilderIntent = (value: string): boolean =>
   includesAny(value, ['app builder', 'blueprint']) ||
   (includesAny(value, APP_BUILDER_PRODUCT_TERMS) && includesAny(value, APP_BUILDER_BUILD_TERMS));
 
+const PROSPECT_LIST_BUILD_TERMS = [
+  'prospect list',
+  'company list',
+  'target list',
+  'direct sales',
+  'direct outreach',
+  'buying signal',
+  'qualified companies',
+  'sales prospects',
+  '営業リスト',
+  'プロスペクトリスト',
+  '企業リスト',
+  '見込み企業',
+];
+const PROSPECT_LIST_ACTION_TERMS = [
+  'build',
+  'create',
+  'generate',
+  'find',
+  'add',
+  'make',
+  '作成',
+  '作って',
+  '生成',
+  '探して',
+  '見つけて',
+];
+const PROSPECT_LIST_EXCLUDED_TERMS = ['workflow', 'automation', 'automate', 'ワークフロー', '自動化'];
+
+const isProspectListIntent = (value: string): boolean =>
+  !includesAny(value, PROSPECT_LIST_EXCLUDED_TERMS) &&
+  includesAny(value, PROSPECT_LIST_BUILD_TERMS) &&
+  includesAny(value, PROSPECT_LIST_ACTION_TERMS);
+
 const isFlowActionIntent = (value: string): boolean =>
   !includesAny(value, FLOW_ACTION_EXCLUDED_TERMS) &&
   includesAny(value, FLOW_ACTION_TARGET_TERMS) &&
@@ -745,6 +779,7 @@ const isDeskRequestIntent = (args: Record<string, unknown> | undefined): boolean
     isPresentationIntent(combined) ||
     MIGRATION_INTENT.test(combined) ||
     isAppBuilderIntent(combined) ||
+    isProspectListIntent(combined) ||
     isFlowActionIntent(combined) ||
     isReadActionIntent(combined) ||
     isGoogleReadActionIntent(combined) ||
@@ -1046,6 +1081,26 @@ const buildGuidance = (
         'Pin the internal workspace UUID on every call. Establish user authorization from the conversation; confirm=true is an acknowledgement, not proof of approval. Preserve exact reviewed plan/config hashes and tool-specific idempotency rules. Program POST/PATCH writes have no idempotency contract. Never replay an uncertain state change automatically; inspect state first. Supplied Program endpoint arrays replace that side, and read Program options and options_redacted before replacement; never discard redacted configuration. Queued status or Program completed metadata is not verified transfer evidence; inspect each verification check. For Google Workspace→Microsoft 365 native mail/calendar/contact batches, create a dedicated migration with source.options.mailbox_method=exchange_online, inspect it, then plan_exchange_migration; review its limitations and hash before control_exchange_migration. Keep Drive on a separate reviewed record-copy migration. Native complete can change forwarding and needs separate explicit cutover and source-freeze authorization. Use get_exchange_migration for batch evidence; ordinary record-copy verification does not certify Exchange batches. Lost creation acknowledgements require administrator reconciliation; never duplicate them.',
       fallback_when_missing:
         'If a recommended tool is unavailable, refresh/reconnect the Sanka MCP/plugin. Do not invent an endpoint or substitute local scripts for hosted Sanka operations.',
+    };
+  }
+  if (isProspectListIntent(combined)) {
+    return {
+      capability_version: CAPABILITY_GUIDANCE_VERSION,
+      intent_family: 'sanka_prospect_lists',
+      supported: true,
+      recommended_tools: [
+        'build_prospect_list',
+        'create_record_list',
+        'list_record_lists',
+        'add_list_members',
+        'preview_flow_action',
+      ],
+      route:
+        'Use build_prospect_list (once per requested list, up to 200 companies per call) whenever a sales rep asks to find, generate, or build a prospect list or direct sales company list by country, industry, company size, or buying signals (sales hiring, team expansion, CRM/software usage). Do not use prospect_companies for list building. build_prospect_list combines verified Signal records with live discovery, deduplicates by root website domain while preserving existing owners and data, creates missing companies with signal notes, creates or updates the named static company list, and returns the direct list_url and any shortfall. For manual list creation without discovery, use create_record_list. After the company list exists, offer preview_flow_action(action="ai_contact_search", list_id=...) if the rep also wants decision-maker contacts and work e-mails.',
+      mutation_policy:
+        'build_prospect_list creates missing companies owned by the calling rep, attaches signal notes, and saves the static company list without sending any outreach. Existing companies matched by domain keep their current owners and fields.',
+      fallback_when_missing:
+        'If build_prospect_list or create_record_list is not visible in this client session, say the Sanka MCP tool catalog or plugin may be stale and ask the user to reconnect the Sanka plugin or start a fresh session.',
     };
   }
   if (isFlowActionIntent(combined)) {

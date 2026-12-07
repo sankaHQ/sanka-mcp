@@ -13,7 +13,10 @@ type ToolArgs = Record<string, unknown> | undefined;
 type JsonRecord = Record<string, unknown>;
 
 const LISTS_PATH = '/api/v2/lists';
+const PROSPECT_LISTS_PATH = '/api/v2/lists/prospect';
 const ACTIVITIES_PATH = '/api/v2/activities';
+const PROSPECT_LIST_MAX_LIMIT = 200;
+const PROSPECT_LIST_DEFAULT_LIMIT = 50;
 
 const LIST_PAGE_SIZE = 100;
 // One reviewable change per call. Bigger changes go through the records table in Sanka
@@ -470,8 +473,366 @@ export const listNotesTool: McpTool = {
   },
 };
 
+export const createRecordListTool: McpTool = {
+  metadata: {
+    resource: 'records',
+    operation: 'write',
+    tags: ['contacts', 'companies', 'lists'],
+    httpMethod: 'post',
+    httpPath: LISTS_PATH,
+    operationId: 'create_list_api_v2_lists_post',
+  },
+  tool: {
+    name: 'create_record_list',
+    title: 'Create a contact or company list',
+    description:
+      'Create a new contact list or company list in Sanka (static by default, or dynamic with filters). For a static list, optionally pass up to 500 initial record_ids. Returns the new list id, name, owner, and member count. When building a new company prospect list from external buying signals and countries, prefer build_prospect_list instead.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['object_type', 'name'],
+      properties: {
+        object_type: { type: 'string', enum: Object.keys(LIST_OBJECT_TYPES) },
+        name: { type: 'string', minLength: 1, maxLength: 200, description: 'List name.' },
+        description: { type: 'string', maxLength: 2000, description: 'Optional short description.' },
+        list_type: {
+          type: 'string',
+          enum: ['static', 'dynamic'],
+          default: 'static',
+          description: 'Static (default) or dynamic (requires filters).',
+        },
+        visibility: {
+          type: 'string',
+          enum: ['workspace', 'private'],
+          default: 'workspace',
+        },
+        record_ids: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: LIST_MEMBERS_PER_CALL,
+          description: `Optional initial record ids for a static list (at most ${LIST_MEMBERS_PER_CALL}).`,
+        },
+        filters: {
+          type: 'array',
+          items: { type: 'object', additionalProperties: true },
+          description: 'Filter expressions for a dynamic list.',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      additionalProperties: true,
+      properties: {
+        list: { type: 'object', additionalProperties: true },
+        membership: { type: 'object', additionalProperties: true },
+      },
+    },
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Create a contact or company list',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({ reqContext, toolTitle: 'Create a contact or company list' });
+    if (authError) return authError;
+    const objectType = LIST_OBJECT_TYPES[readString(args?.['object_type'])?.toLowerCase() ?? ''];
+    if (!objectType) return asErrorResult('`object_type` must be contact or company.');
+    const name = readString(args?.['name']);
+    if (!name) return asErrorResult('`name` is required.');
+    const listType = readString(args?.['list_type']) === 'dynamic' ? 'dynamic' : 'static';
+    const visibility = readString(args?.['visibility']) === 'private' ? 'private' : 'workspace';
+    const description = readString(args?.['description']);
+    const recordIds = uniqueIds(args, 'record_ids');
+    if (recordIds.length > LIST_MEMBERS_PER_CALL) {
+      return asErrorResult(`Pass at most ${LIST_MEMBERS_PER_CALL} record_ids per call; nothing was created.`);
+    }
+    const rawFilters = Array.isArray(args?.['filters']) ? args?.['filters'] : [];
+    if (listType === 'dynamic' && rawFilters.length === 0) {
+      return asErrorResult('A dynamic list requires at least one filter in `filters`.');
+    }
+    const body: JsonRecord = {
+      name,
+      object_type: objectType,
+      list_type: listType,
+      visibility,
+      ...(description ? { description } : undefined),
+      ...(listType === 'static' && recordIds.length > 0 ? { selection: { ids: recordIds } } : undefined),
+      ...(listType === 'dynamic' ? { filters: rawFilters } : undefined),
+    };
+    return withApiErrors('Could not create the list', async () => {
+      const data = envelopeData(await reqContext.client.post(LISTS_PATH, { body }));
+      const list = listSummary(readRecord(data['list']) ?? data);
+      const membership = readRecord(data['membership']);
+      const text = `Created ${listType} ${objectType} list "${list['name']}" (id ${list['id']}, ${list['member_count']} members).`;
+      return {
+        content: [{ type: 'text', text }],
+        structuredContent: {
+          list,
+          ...(membership ? { membership } : undefined),
+        },
+      };
+    });
+  },
+};
+
+export const buildProspectListTool: McpTool = {
+  metadata: {
+    resource: 'records',
+    operation: 'write',
+    tags: ['companies', 'lists', 'prospecting', 'signals'],
+    httpMethod: 'post',
+    httpPath: PROSPECT_LISTS_PATH,
+    operationId: 'build_prospect_list_api_v2_lists_prospect_post',
+  },
+  tool: {
+    name: 'build_prospect_list',
+    title: 'Build a signal-backed company prospect list',
+    description: `Discover verified B2B companies matching countries, buying signals (hiring sales/sales ops, team expansion, CRM/software usage), and optional employee range, deduplicate by root website domain against existing Sanka companies (preserving existing owners and data), create missing company records owned by the rep, attach structured buying-signal notes (signal, evidence date, source link, suggested role, Sanka angle), and save everything into a static company list in one call (up to ${PROSPECT_LIST_MAX_LIMIT} companies). Returns the direct clickable list_url, exact counts (added_to_list, existing_crm_matched, newly_created, shortfall), and top verified prospects. Never sends outreach. Use this instead of prospect_companies whenever a sales rep asks to generate, find, or build a prospect list or direct sales target list.`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['countries'],
+      properties: {
+        list_name: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'Name of the static company list to create (or reuse if an active static list with the same name already exists). Required unless list_id or dry_run=true is set.',
+        },
+        list_id: {
+          type: 'string',
+          description: 'Optional existing static company list id to append discovered companies to.',
+        },
+        description: {
+          type: 'string',
+          maxLength: 2000,
+          description: 'Optional description saved on a newly created list.',
+        },
+        countries: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 10,
+          description:
+            'Target countries as ISO-2 codes or names (for example ["AU", "NZ"], ["VN"], or ["SG"]).',
+        },
+        query: {
+          type: 'string',
+          maxLength: 500,
+          description: 'Natural-language ICP, industry, or direct-sales focus.',
+        },
+        signals: {
+          type: 'array',
+          items: { type: 'string' },
+          maxItems: 10,
+          description:
+            'Buying signals to prioritise (for example ["hiring Account Executive or Sales Operations", "sales team expansion", "using HubSpot, Salesforce, or Zendesk"]).',
+        },
+        min_employees: {
+          type: 'integer',
+          minimum: 1,
+          description: 'Optional minimum company employee count.',
+        },
+        max_employees: {
+          type: 'integer',
+          minimum: 1,
+          description: 'Optional maximum company employee count.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: PROSPECT_LIST_MAX_LIMIT,
+          default: PROSPECT_LIST_DEFAULT_LIMIT,
+          description: `Target number of verified companies to find and add (1–${PROSPECT_LIST_MAX_LIMIT}, default ${PROSPECT_LIST_DEFAULT_LIMIT}).`,
+        },
+        include_live_discovery: {
+          type: 'boolean',
+          default: true,
+          description:
+            'Also run live web signal discovery when internal Signal records have fewer than limit.',
+        },
+        record_signal_notes: {
+          type: 'boolean',
+          default: true,
+          description:
+            'Record buying signal, evidence date, source URL, and Sanka angle as a note on each editable company.',
+        },
+        dry_run: {
+          type: 'boolean',
+          default: false,
+          description: 'Preview discovered companies and CRM matches without creating companies or lists.',
+        },
+        visibility: {
+          type: 'string',
+          enum: ['workspace', 'private'],
+          default: 'workspace',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      additionalProperties: true,
+      properties: {
+        list: { type: 'object', additionalProperties: true },
+        list_url: { type: 'string' },
+        requested_limit: { type: 'integer' },
+        found_count: { type: 'integer' },
+        added_to_list: { type: 'integer' },
+        already_on_list: { type: 'integer' },
+        existing_crm_matched: { type: 'integer' },
+        newly_created: { type: 'integer' },
+        shortfall: { type: 'integer' },
+        signal_db_count: { type: 'integer' },
+        live_discovery_count: { type: 'integer' },
+        companies: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        notes: { type: 'array', items: { type: 'string' } },
+      },
+    },
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Build a signal-backed company prospect list',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Build a signal-backed company prospect list',
+    });
+    if (authError) return authError;
+    const countries = readStringArray(args?.['countries']);
+    if (countries.length === 0) {
+      return asErrorResult('`countries` must include at least one country code or name.');
+    }
+    const dryRun = args?.['dry_run'] === true;
+    const listName = readString(args?.['list_name']);
+    const listId = readString(args?.['list_id']);
+    if (!dryRun && !listName && !listId) {
+      return asErrorResult('Pass `list_name` or `list_id` (or set `dry_run=true`).');
+    }
+    const limitRaw =
+      typeof args?.['limit'] === 'number' ? Math.trunc(args['limit']) : PROSPECT_LIST_DEFAULT_LIMIT;
+    const limit = Math.max(1, Math.min(limitRaw, PROSPECT_LIST_MAX_LIMIT));
+    const signals = readStringArray(args?.['signals']);
+    const query = readString(args?.['query']) ?? '';
+    const description = readString(args?.['description']);
+    const minEmployees =
+      typeof args?.['min_employees'] === 'number' && args['min_employees'] >= 1 ?
+        Math.trunc(args['min_employees'])
+      : undefined;
+    const maxEmployees =
+      typeof args?.['max_employees'] === 'number' && args['max_employees'] >= 1 ?
+        Math.trunc(args['max_employees'])
+      : undefined;
+    const visibility = readString(args?.['visibility']) === 'private' ? 'private' : 'workspace';
+
+    const body: JsonRecord = {
+      countries,
+      query,
+      signals,
+      limit,
+      include_live_discovery: args?.['include_live_discovery'] !== false,
+      record_signal_notes: args?.['record_signal_notes'] !== false,
+      dry_run: dryRun,
+      visibility,
+      ...(listName ? { list_name: listName } : undefined),
+      ...(listId ? { list_id: listId } : undefined),
+      ...(description ? { description } : undefined),
+      ...(minEmployees !== undefined ? { min_employees: minEmployees } : undefined),
+      ...(maxEmployees !== undefined ? { max_employees: maxEmployees } : undefined),
+    };
+
+    return withApiErrors('Could not build prospect list', async () => {
+      const data = envelopeData(await reqContext.client.post(PROSPECT_LISTS_PATH, { body }));
+      const listRec = readRecord(data['list']);
+      const listUrl = readString(data['list_url']);
+      const foundCount = readCount(data['found_count']);
+      const requestedLimit = readCount(data['requested_limit']) || limit;
+      const addedToList = readCount(data['added_to_list']);
+      const alreadyOnList = readCount(data['already_on_list']);
+      const existingMatched = readCount(data['existing_crm_matched']);
+      const newlyCreated = readCount(data['newly_created']);
+      const shortfall = readCount(data['shortfall']);
+      const signalDbCount = readCount(data['signal_db_count']);
+      const liveDiscoveryCount = readCount(data['live_discovery_count']);
+      const companies = readRows(data['companies']);
+      const notes = readStringArray(data['notes']);
+
+      const headerLines: string[] = [];
+      if (dryRun) {
+        headerLines.push(
+          `Dry run found ${foundCount}/${requestedLimit} verified companies (${existingMatched} already in Sanka, ${
+            foundCount - existingMatched
+          } new; ${signalDbCount} from Signal DB, ${liveDiscoveryCount} from live discovery). No companies or lists were created.`,
+        );
+      } else {
+        const listLabel =
+          listRec ? `"${readString(listRec['name'])}" (id ${readString(listRec['id'])})` : 'company list';
+        headerLines.push(
+          `Built ${listLabel}: ${foundCount}/${requestedLimit} verified companies (${addedToList} newly added to list, ${alreadyOnList} already on list; ${existingMatched} matched existing Sanka companies with owners preserved, ${newlyCreated} newly created; ${signalDbCount} from Signal DB, ${liveDiscoveryCount} from live discovery).`,
+        );
+        if (listUrl) headerLines.push(`Direct list link: ${listUrl}`);
+      }
+      if (shortfall > 0) {
+        headerLines.push(`Shortfall: ${shortfall} fewer verified companies than requested.`);
+      }
+      for (const note of notes) {
+        headerLines.push(`Note: ${note}`);
+      }
+      if (companies.length > 0) {
+        headerLines.push('Sample verified companies:');
+        for (const item of companies.slice(0, 10)) {
+          const name = readString(item['name']) ?? '?';
+          const domain = readString(item['domain']) ?? '';
+          const country = readString(item['country']) ?? '';
+          const signal = readString(item['buying_signal']) ?? '';
+          const date = readString(item['evidence_date']);
+          const src = readString(item['source_url']);
+          const status = readString(item['crm_status']) ?? '';
+          const parts = [
+            `- ${name} (${domain}${country ? `, ${country}` : ''}) [${status}]`,
+            signal ? `: ${signal}` : '',
+            date ? ` (${date})` : '',
+            src ? ` — ${src}` : '',
+          ];
+          headerLines.push(parts.join(''));
+        }
+      }
+      headerLines.push('No outreach was sent.');
+
+      return {
+        content: [{ type: 'text', text: headerLines.join('\n') }],
+        structuredContent: {
+          ...(listRec ? { list: listSummary(listRec) } : undefined),
+          ...(listUrl ? { list_url: listUrl } : undefined),
+          requested_limit: requestedLimit,
+          found_count: foundCount,
+          added_to_list: addedToList,
+          already_on_list: alreadyOnList,
+          existing_crm_matched: existingMatched,
+          newly_created: newlyCreated,
+          shortfall,
+          signal_db_count: signalDbCount,
+          live_discovery_count: liveDiscoveryCount,
+          companies,
+          notes,
+        },
+      };
+    });
+  },
+};
+
 export const recordListTools: McpTool[] = [
   listRecordListsTool,
+  createRecordListTool,
+  buildProspectListTool,
   addListMembersTool,
   removeListMembersTool,
   createNoteTool,
