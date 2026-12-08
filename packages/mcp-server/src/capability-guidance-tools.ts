@@ -6,12 +6,13 @@ import {
   readDeskAvailability,
 } from './desk-tools';
 import { SHARED_WORKFLOW_GUIDANCE } from './instructions';
+import { INQUIRY_TOOL_NAMES } from './inquiry-tools';
 import { ACCOUNT_CALENDAR_TOOL_NAMES } from './account-calendar-tools';
 import { REQUEST_INTEGRATION_ACCESS_TOOL_NAME } from './integration-access-tools';
 import { READ_ACTION_TOOL_NAMES } from './read-action-tools';
 import { McpTool, ToolCallResult } from './types';
 
-const CAPABILITY_GUIDANCE_VERSION = '2026-12-04.sanka-bot.v1';
+const CAPABILITY_GUIDANCE_VERSION = '2026-12-08.inquiries.v1';
 
 // "presentation scheduled" is a HubSpot deal stage, not a deck.
 const PRESENTATION_INTENT = /\b(?:presentations?(?! ?scheduled)|slides?|decks?|power ?points?|pptx)\b/;
@@ -92,6 +93,40 @@ const DESK_EXCLUDED_TERMS = [
   '資産',
 ];
 const TICKET_TERMS = ['ticket', 'チケット'];
+
+// Inquiries: conversations a workspace's own customers start by chat widget, e-mail or API, and the
+// feature requests linked to them. "Inquiry" and 問い合わせ alone also mean a shared-inbox e-mail, a
+// HubSpot or Zendesk record or asking IT, so a request needs a qualifier (or object_type inquiry),
+// and inbox, provider and migration words leave it to those areas.
+const INQUIRY_TERMS = [
+  'customer inquiry',
+  'customer inquiries',
+  'inq-',
+  'chat widget',
+  'inquiry board',
+  'inquiries board',
+  'inquiry pipeline',
+  'inquiry feature request',
+  'お客様からの問い合わせ',
+  '顧客からの問い合わせ',
+  '顧客の問い合わせ',
+  '問い合わせ一覧',
+  '問い合わせボード',
+  'チャットウィジェット',
+];
+const INQUIRY_EXCLUDED_TERMS = [
+  'inbox',
+  'gmail',
+  'e-mail thread',
+  'zendesk',
+  'hubspot',
+  'salesforce',
+  'intercom',
+  'freshdesk',
+  'migrat',
+  '移行',
+  '受信箱',
+];
 
 // Gmail settings and Google Calendar changes Sanka Bot makes as the company's Google admin (Actions an
 // admin opts in to): an auto-reply, a signature, mailbox delegation or forwarding; sharing someone's
@@ -770,12 +805,42 @@ const requestHints = (args: Record<string, unknown> | undefined): { raw: string;
   return { raw, combined: raw.toLowerCase() };
 };
 
+// An Inquiries request: a qualified inquiry phrase or object_type inquiry, without an inbox, provider
+// or migration word, Sanka Bot or the person's IT team.
+const isInquiryIntent = (args: Record<string, unknown> | undefined): boolean => {
+  const { raw, combined } = requestHints(args);
+  const objectType = readString(args?.['object_type']).toLowerCase();
+  return (
+    (includesAny(combined, INQUIRY_TERMS) || objectType === 'inquiry' || objectType === 'inquiries') &&
+    !includesAny(combined, INQUIRY_EXCLUDED_TERMS) &&
+    !includesAny(combined, WORKSPACE_MESSAGE_TERMS) &&
+    !includesAny(combined, DESK_SERVICE_TERMS) &&
+    !IT_SERVICE_INTENT.test(raw)
+  );
+};
+
+const inquiryGuidance = (): Record<string, unknown> => ({
+  capability_version: CAPABILITY_GUIDANCE_VERSION,
+  intent_family: 'flow_inquiries',
+  supported: true,
+  recommended_tools: INQUIRY_TOOL_NAMES,
+  route:
+    "Inquiries are the conversations this workspace's own customers start by chat widget, e-mail or API (record type inquiry, display ids INQ-n). Find them with list_inquiries (filter by stage, external status, assignee, the host's account or requester identifier, channel or text) and read one with get_inquiry, which includes the requester's identity, the context the host's app sent and the conversation with internal notes marked. Stage ids and the external status the requester sees come from list_inquiry_pipelines. Change stage, assignee, priority, custom fields or closing for the requester with update_inquiry. reply_inquiry with visibility internal adds a team-only note; visibility public reaches the requester: call it first without confirm for a preview, and send only after the person's yes to that exact text with confirm: true and the preview's confirmation_token. Open follow-up work as a Flow ticket with create_ticket_from_inquiry (stage_key is a ticket stage internal value from list_ticket_pipelines). Link inquiries to tickets, contacts, companies, deals or other records with create_association, list_associations and delete_association using object inquiries. Feature requests: list_feature_requests, link_inquiry_feature_request, update_feature_request. AI-answer knowledge: list_inquiry_knowledge, add_inquiry_knowledge.",
+  separation:
+    "Three kinds of ticket-like work stay apart. Inquiries (this area) are customer conversations. Flow Tickets (list_tickets, create_ticket, update_ticket, update_ticket_status) are internal work tracking. Sanka Bot tickets (desk_*) are employees' IT requests. The connected user's own conversations with Sanka support are support_list_my_tickets and support_get_my_ticket.",
+  mutation_policy:
+    'Never send a public reply without showing the preview and getting a yes for exactly that text. Model keys are never readable or writable through MCP; AI reply settings and keys stay in Sanka settings.',
+  fallback_when_missing:
+    'INQUIRIES_NOT_ENABLED means this workspace has not turned Inquiries on: say so and that a workspace admin can enable it; do not fall back to Flow ticket, desk_* or support_* tools. If the inquiry tools are not visible, ask the user to update or reconnect the Sanka plugin or start a fresh session.',
+});
+
 // A request for the company IT desk. Without an IT, Sanka Bot or Desk mention, a ticket is a Flow ticket
 // record, and Flow ticket CRUD keeps its own tools.
 const isDeskRequestIntent = (args: Record<string, unknown> | undefined): boolean => {
   const { raw, combined } = requestHints(args);
   if (isDeskWorkflowRunIntent(raw, combined)) return true;
   if (
+    isInquiryIntent(args) ||
     isPresentationIntent(combined) ||
     MIGRATION_INTENT.test(combined) ||
     isAppBuilderIntent(combined) ||
@@ -1174,6 +1239,8 @@ const buildGuidance = (
         'If workspace message tools are not visible in this client session, say the Sanka Skill or MCP tool catalog may be stale and ask the user to update/reconnect the Sanka plugin or start a fresh session.',
     };
   }
+
+  if (isInquiryIntent(args)) return inquiryGuidance();
 
   if (
     includesAny(combined, ['hubspot', 'salesforce']) &&
