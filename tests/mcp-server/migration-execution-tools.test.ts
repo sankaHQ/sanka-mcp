@@ -82,8 +82,14 @@ describe('migration execution controls', () => {
         plan_hash: planHash,
         next_tool: 'get_migration',
       });
-      if (action === 'apply' || action === 'resume')
+      if (action === 'apply' || action === 'resume') {
         expect(result.structuredContent?.['requested_plan_hash']).toBe(planHash);
+        expect(result.structuredContent?.['proposal']).toMatchObject({
+          kind: 'mcp',
+          status: 'approved',
+          changes: [{ operation: 'migration.apply', dry_run_sha256: planHash }],
+        });
+      } else expect(result.structuredContent).not.toHaveProperty('proposal');
       expect(result.content[0]).toMatchObject({ text: expect.stringContaining('Current status: applying') });
       expect(JSON.stringify(result.content)).not.toContain('job-1');
       expect(JSON.stringify(result.content)).not.toContain(planHash);

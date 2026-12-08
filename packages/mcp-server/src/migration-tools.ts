@@ -21,6 +21,7 @@ const pagination = {
   limit: { type: 'integer', minimum: 1, maximum: 100 },
 };
 const ajv = new Ajv({ allErrors: true });
+const proposalField = (proposal: Record<string, unknown> | null) => (proposal ? { proposal } : {});
 
 type MigrationToolDefinition = {
   name: string;
@@ -35,6 +36,35 @@ type MigrationToolDefinition = {
   destructive?: boolean;
   executionAction?: 'apply' | 'pause' | 'resume' | 'cancel' | 'verify' | 'review' | 'repair';
 };
+
+/**
+ * The reviewed plan as Sanka Bot's one proposal object (sanka-api
+ * docs/specs/bot-runtime/README.md §4): one change, applying this migration, whose dry run is the
+ * plan and whose hash is `plan_hash`. Confirmation stays `confirm=true` with that exact hash; the
+ * API revalidates it. Added beside the existing fields, never instead of them.
+ */
+export function migrationPlanProposal(
+  workspace: string,
+  migrationId: unknown,
+  planHash: unknown,
+  status: 'pending' | 'approved' = 'pending',
+): Record<string, unknown> | null {
+  if (typeof planHash !== 'string' || !planHash || typeof migrationId !== 'string') return null;
+  return {
+    id: planHash,
+    workspace_id: workspace,
+    kind: 'mcp',
+    policy: 'card',
+    changes: [
+      {
+        operation: 'migration.apply',
+        inputs: { migration_id: migrationId },
+        dry_run_sha256: planHash,
+      },
+    ],
+    status,
+  };
+}
 
 export function migrationTool(definition: MigrationToolDefinition): McpTool {
   const method = definition.method ?? 'GET';
@@ -186,13 +216,31 @@ export function migrationTool(definition: MigrationToolDefinition): McpTool {
               status: status ?? 'unknown',
               plan_hash: migration['plan_hash'] ?? null,
               ...(values['plan_hash'] ? { requested_plan_hash: values['plan_hash'] } : {}),
+              ...proposalField(
+                definition.executionAction === 'apply' || definition.executionAction === 'resume' ?
+                  migrationPlanProposal(workspace, values['migration_id'], values['plan_hash'], 'approved')
+                : null,
+              ),
               next_tool: 'get_migration',
             },
           };
         }
+        const plan = payload['data'];
         return {
           content: [{ type: 'text', text: JSON.stringify(payload) }],
-          structuredContent: { ...payload, workspace_id: workspace },
+          structuredContent: {
+            ...payload,
+            workspace_id: workspace,
+            ...proposalField(
+              definition.name === 'get_migration_plan' && plan && typeof plan === 'object' ?
+                migrationPlanProposal(
+                  workspace,
+                  values['migration_id'],
+                  (plan as Record<string, unknown>)['plan_hash'],
+                )
+              : null,
+            ),
+          },
         };
       } catch (error) {
         const result = buildToolErrorResult(error);
