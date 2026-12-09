@@ -12,6 +12,7 @@ import {
   replyInquiryTool,
   updateFeatureRequestTool,
   updateInquiryTool,
+  updateWorkspaceMessageThreadTool,
 } from '../../packages/mcp-server/src/inquiry-tools';
 import { validateToolArguments } from '../../packages/mcp-server/src/tool-argument-validator';
 import type { McpTool } from '../../packages/mcp-server/src/types';
@@ -27,6 +28,23 @@ const INQ_42_FILTER = encodeURIComponent(
   ]),
 );
 const FR = 'fb-1';
+const THREAD = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const ES = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a';
+const OTHER_STAGE = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b';
+// The Messages inbox lists every pipeline's stages; the same name in two pipelines resolves to the default's.
+const inboxCatalog = {
+  items: [],
+  default_pipeline_id: 'p1',
+  pipelines: [
+    { id: 'p1', name: 'Support', is_default: true },
+    { id: 'p2', name: 'Sales', is_default: false },
+  ],
+  stages: [
+    { id: OTHER_STAGE, pipeline_id: 'p2', name: 'Waiting on customer', internal_value: 'waiting' },
+    { id: STAGE, pipeline_id: 'p1', name: 'Waiting on customer', internal_value: 'waiting' },
+  ],
+  external_statuses: [{ id: ES, name: 'Waiting for you', kind: 'waiting_on_requester' }],
+};
 
 const detail = {
   id: ID,
@@ -178,6 +196,7 @@ const cases: Array<{
     args: {
       inquiry_id: ID,
       stage_id: STAGE,
+      external_status_id: 'stage',
       assignee: 'unassigned',
       priority: 'none',
       closed_for_requester: true,
@@ -187,7 +206,13 @@ const cases: Array<{
       {
         method: 'PATCH',
         url: `${API}/inquiries/${ID}`,
-        body: { stage_id: STAGE, priority: null, closed_for_requester: true, assignee_user_id: null },
+        body: {
+          stage_id: STAGE,
+          external_status_id: null,
+          priority: null,
+          closed_for_requester: true,
+          assignee_user_id: null,
+        },
       },
     ],
     structuredContent: { ok: true, inquiry: { stage: { name: 'In progress' } } },
@@ -299,6 +324,51 @@ const cases: Array<{
         url: `${API}/inquiries/settings/knowledge/file`,
         multipart: { file: { filename: 'faq.md', type: 'text/markdown', base64: 'IyBGQVE=' }, title: 'FAQ' },
       },
+    ],
+  },
+  {
+    name: 'update_workspace_message_thread resolves names through the Messages inbox, then moves the thread',
+    tool: updateWorkspaceMessageThreadTool,
+    args: {
+      thread_id: THREAD,
+      stage: 'waiting on customer',
+      external_status: 'Waiting for you',
+      assignee: 'unassigned',
+    },
+    responses: [
+      envelope(inboxCatalog),
+      envelope({
+        kind: 'message',
+        id: THREAD,
+        title: 'Invoice question',
+        status: { value: 'waiting', stage_id: STAGE, name: 'Waiting on customer' },
+        external_status: { id: ES, name: 'Waiting for you', kind: 'waiting_on_requester' },
+        closed: false,
+        assignee: null,
+      }),
+    ],
+    requests: [
+      { method: 'GET', url: `${API}/workspace/messages/inbox?kind=message&page_size=1` },
+      {
+        method: 'PATCH',
+        url: `${API}/workspace/messages/inbox/items/message/${THREAD}`,
+        body: { stage_id: STAGE, external_status_id: ES, assignee_id: null },
+      },
+    ],
+    structuredContent: { ok: true, thread: { status: { stage_id: STAGE } } },
+    text: ['status Waiting on customer, customer sees Waiting for you, unassigned'],
+  },
+  {
+    name: 'update_workspace_message_thread lists the stages and external statuses for an unknown name and changes nothing',
+    tool: updateWorkspaceMessageThreadTool,
+    args: { thread_id: THREAD, stage: 'Escalated' },
+    responses: [envelope(inboxCatalog)],
+    requests: [{ method: 'GET', url: `${API}/workspace/messages/inbox?kind=message&page_size=1` }],
+    isError: true,
+    text: [
+      'no stage matches "Escalated"',
+      `Waiting on customer (waiting, Support) ${STAGE}`,
+      'Waiting for you',
     ],
   },
   {

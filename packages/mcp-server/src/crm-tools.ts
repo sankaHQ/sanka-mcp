@@ -3030,11 +3030,37 @@ const WORKSPACE_MESSAGE_DRAFT_UPDATE_OUTPUT_SCHEMA = {
   ],
 };
 
+// A thread's internal status (a stage of the workspace's pipelines, shared with inquiries) and
+// the external status its customer is shown. `mapped` is true while nobody has moved the thread:
+// it reads as the stage its todo/doing/done status maps to.
+const WORKSPACE_MESSAGE_STAGE_OUTPUT_SCHEMA = {
+  type: ['object', 'null'] as any,
+  properties: {
+    id: { type: 'string' },
+    pipeline_id: { type: 'string' },
+    name: { type: 'string' },
+    internal_value: { type: 'string' },
+    outcome: { type: 'string' },
+    mapped: { type: 'boolean' },
+  },
+};
+
+const WORKSPACE_MESSAGE_EXTERNAL_STATUS_OUTPUT_SCHEMA = {
+  type: ['object', 'null'] as any,
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    kind: { type: 'string' },
+  },
+};
+
 const WORKSPACE_MESSAGE_THREAD_OUTPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
     ...PRIVATE_MESSAGE_THREAD_OUTPUT_SCHEMA.properties,
     status: { type: 'string' },
+    stage: WORKSPACE_MESSAGE_STAGE_OUTPUT_SCHEMA,
+    external_status: WORKSPACE_MESSAGE_EXTERNAL_STATUS_OUTPUT_SCHEMA,
     assignee_id: { type: 'integer' },
     assignee_username: { type: 'string' },
     assignee_display_name: { type: 'string' },
@@ -9524,19 +9550,24 @@ const buildWorkspaceMessageThreadResult = (payload: Record<string, unknown>): To
   const data = readRecord(payload['data']) ?? {};
   const title = readString(data['title']);
   const messages = Array.isArray(data['messages']) ? data['messages'] : [];
+  const stage = readString(readRecord(data['stage'])?.['name']);
+  const externalStatus = readString(readRecord(data['external_status'])?.['name']);
+  const statusLine =
+    stage ? ` Status ${stage}${externalStatus ? `; the customer sees ${externalStatus}` : ''}.` : '';
 
   return {
     content: [
       {
         type: 'text',
-        text:
+        text: `${
           title ?
             `Loaded shared workspace message thread "${title}" with ${messages.length} message${
               messages.length === 1 ? '' : 's'
             }.`
           : `Loaded shared workspace message thread with ${messages.length} message${
               messages.length === 1 ? '' : 's'
-            }.`,
+            }.`
+        }${statusLine}`,
       },
     ],
     structuredContent: {
@@ -23726,7 +23757,7 @@ export const crmListWorkspaceMessagesTool: McpTool = {
     name: 'list_workspace_messages',
     title: 'List workspace messages',
     description:
-      'Review shared workspace/integration inbox threads in Sanka. Prefer this for Sanka-connected Gmail, Gmail integrations, integration inbox, /conversation, Contact Conversation, shared inbox, group inbox, and workspace inbox. This is not the authenticated user private/personal inbox.',
+      'Review shared workspace/integration inbox threads in Sanka (Messages). Prefer this for Sanka-connected Gmail, Gmail integrations, integration inbox, /conversation, Contact Conversation, shared inbox, group inbox, and workspace inbox. Each thread has an internal status (`stage`) and the external status its customer is shown (`external_status`); change them with update_workspace_message_thread. Inquiries from Sanka channels (chat widget, API, hosted link, in-app) also appear in Messages and use the inquiry tools (list_inquiries). This is not the authenticated user private/personal inbox.',
     inputSchema: WORKSPACE_MESSAGE_LIST_INPUT_SCHEMA,
     outputSchema: WORKSPACE_MESSAGES_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -23816,7 +23847,7 @@ export const crmGetWorkspaceMessageThreadTool: McpTool = {
     name: 'get_workspace_message_thread',
     title: 'Get workspace message thread',
     description:
-      'Load one shared workspace/integration inbox thread from Sanka, including message history/body. Use this for /conversation, Contact Conversation, shared inbox, group inbox, workspace inbox, and integration-linked Gmail threads, not private/personal account inbox threads.',
+      'Load one shared workspace/integration inbox thread from Sanka, including message history/body, its internal status (`stage`) and the external status its customer is shown (`external_status`). Use this for /conversation, Contact Conversation, shared inbox, group inbox, workspace inbox, and integration-linked Gmail threads, not private/personal account inbox threads.',
     inputSchema: WORKSPACE_MESSAGE_THREAD_INPUT_SCHEMA,
     outputSchema: WORKSPACE_MESSAGE_THREAD_DETAIL_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],

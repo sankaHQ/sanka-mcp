@@ -649,6 +649,8 @@ describe('CRM private and workspace message tools', () => {
         message_type: 'email',
         message_count: 2,
         status: 'todo',
+        stage: { id: 'stage-1', pipeline_id: 'p1', name: 'New', internal_value: 'todo', mapped: true },
+        external_status: { id: 'es-1', name: 'Received', kind: 'open' },
         assignee_username: 'ada',
         open_in_web_url: '/conversation/',
         can_reply: true,
@@ -699,6 +701,8 @@ describe('CRM private and workspace message tools', () => {
       message_type: 'email',
       message_count: 2,
       status: 'todo',
+      stage: { id: 'stage-1', pipeline_id: 'p1', name: 'New', internal_value: 'todo', mapped: true },
+      external_status: { id: 'es-1', name: 'Received', kind: 'open' },
       assignee_username: 'ada',
       open_in_web_url: '/conversation/',
       can_reply: true,
@@ -712,6 +716,9 @@ describe('CRM private and workspace message tools', () => {
         },
       ],
     });
+    expect(result.content).toEqual([
+      expect.objectContaining({ text: expect.stringContaining('Status New; the customer sees Received.') }),
+    ]);
   });
 
   it('updates one workspace message draft in place without sending', async () => {

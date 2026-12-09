@@ -12,7 +12,7 @@ import { REQUEST_INTEGRATION_ACCESS_TOOL_NAME } from './integration-access-tools
 import { READ_ACTION_TOOL_NAMES } from './read-action-tools';
 import { McpTool, ToolCallResult } from './types';
 
-const CAPABILITY_GUIDANCE_VERSION = '2026-12-08.inquiries.v1';
+const CAPABILITY_GUIDANCE_VERSION = '2026-12-09.messages-status.v1';
 
 // "presentation scheduled" is a HubSpot deal stage, not a deck.
 const PRESENTATION_INTENT = /\b(?:presentations?(?! ?scheduled)|slides?|decks?|power ?points?|pptx)\b/;
@@ -94,8 +94,8 @@ const DESK_EXCLUDED_TERMS = [
 ];
 const TICKET_TERMS = ['ticket', 'チケット'];
 
-// Inquiries: conversations a workspace's own customers start by chat widget, e-mail or API, and the
-// feature requests linked to them. "Inquiry" and 問い合わせ alone also mean a shared-inbox e-mail, a
+// Inquiries: conversations a workspace's own customers start through Sanka's channels (chat widget,
+// hosted link, e-mail, API or in-app), shown in Messages, and the feature requests linked to them. "Inquiry" and 問い合わせ alone also mean a shared-inbox e-mail, a
 // HubSpot or Zendesk record or asking IT, so a request needs a qualifier (or object_type inquiry),
 // and inbox, provider and migration words leave it to those areas.
 const INQUIRY_TERMS = [
@@ -825,7 +825,7 @@ const inquiryGuidance = (): Record<string, unknown> => ({
   supported: true,
   recommended_tools: INQUIRY_TOOL_NAMES,
   route:
-    "Inquiries are the conversations this workspace's own customers start by chat widget, e-mail or API (record type inquiry, display ids INQ-n). Find them with list_inquiries (filter by stage, external status, assignee, the host's account or requester identifier, channel or text) and read one with get_inquiry, which includes the requester's identity, the context the host's app sent and the conversation with internal notes marked. Stage ids and the external status the requester sees come from list_inquiry_pipelines. Change stage, assignee, priority, custom fields or closing for the requester with update_inquiry. reply_inquiry with visibility internal adds a team-only note; visibility public reaches the requester: call it first without confirm for a preview, and send only after the person's yes to that exact text with confirm: true and the preview's confirmation_token. Open follow-up work as a Flow ticket with create_ticket_from_inquiry (stage_key is a ticket stage internal value from list_ticket_pipelines). Link inquiries to tickets, contacts, companies, deals or other records with create_association, list_associations and delete_association using object inquiries. Feature requests: list_feature_requests, link_inquiry_feature_request, update_feature_request. AI-answer knowledge: list_inquiry_knowledge, add_inquiry_knowledge.",
+    "Inquiries are the conversations this workspace's own customers start through Sanka's channels (chat widget, hosted link, e-mail, API or in-app; record type inquiry, display ids INQ-n). They appear in Messages together with the Gmail, Outlook, SMS, LINE and WhatsApp threads, which use the workspace message tools; there is no separate Inquiries page. Find them with list_inquiries (filter by stage, external status, assignee, the host's account or requester identifier, channel or text) and read one with get_inquiry, which includes the requester's identity, the context the host's app sent and the conversation with internal notes marked. Stage ids and the external status the requester sees come from list_inquiry_pipelines. Change stage, external status, assignee, priority, custom fields or closing for the requester with update_inquiry. Provider threads in Messages share these stages and external statuses: move them with update_workspace_message_thread. reply_inquiry with visibility internal adds a team-only note; visibility public reaches the requester: call it first without confirm for a preview, and send only after the person's yes to that exact text with confirm: true and the preview's confirmation_token. Open follow-up work as a Flow ticket with create_ticket_from_inquiry (stage_key is a ticket stage internal value from list_ticket_pipelines). Link inquiries to tickets, contacts, companies, deals or other records with create_association, list_associations and delete_association using object inquiries. Feature requests: list_feature_requests, link_inquiry_feature_request, update_feature_request. AI-answer knowledge: list_inquiry_knowledge, add_inquiry_knowledge.",
   separation:
     "Three kinds of ticket-like work stay apart. Inquiries (this area) are customer conversations. Flow Tickets (list_tickets, create_ticket, update_ticket, update_ticket_status) are internal work tracking. Sanka Bot tickets (desk_*) are employees' IT requests. The connected user's own conversations with Sanka support are support_list_my_tickets and support_get_my_ticket.",
   mutation_policy:
@@ -1232,9 +1232,10 @@ const buildGuidance = (
         'update_workspace_message_draft',
         'get_workspace_message_thread',
         'reply_workspace_message_thread',
+        'update_workspace_message_thread',
       ],
       route:
-        'Use workspace message tools for Sanka-connected Gmail, integration inbox, /conversation, Contact Conversation, shared inbox, group inbox, and workspace inbox. Use update_workspace_message_draft to edit a reviewed draft in place without sending or duplicating it. Use reply_workspace_message_thread only after the user explicitly asks to send the exact reply and pass confirm_send=true. If multiple distinct senders exist across private and workspace inboxes, ask the user to confirm the resolved sender and then pass expected_sender_email; with one sender, omit it. Never auto-retry SENDER_CONFIRMATION_REQUIRED. Report the returned sender_email. Drafting or writing is not send authorization. Do not use private message tools unless the user explicitly asks for their private/personal account-level inbox.',
+        'Use workspace message tools for Sanka-connected Gmail, integration inbox, /conversation, Contact Conversation, shared inbox, group inbox, and workspace inbox (Messages). Each thread has an internal status (stage) and the external status its customer is shown; move it, set the external status or reassign it with update_workspace_message_thread (stage and external status by name or id). Inquiries from Sanka channels also appear in Messages and use the inquiry tools (update_inquiry, reply_inquiry). Use update_workspace_message_draft to edit a reviewed draft in place without sending or duplicating it. Use reply_workspace_message_thread only after the user explicitly asks to send the exact reply and pass confirm_send=true. If multiple distinct senders exist across private and workspace inboxes, ask the user to confirm the resolved sender and then pass expected_sender_email; with one sender, omit it. Never auto-retry SENDER_CONFIRMATION_REQUIRED. Report the returned sender_email. Drafting or writing is not send authorization. Do not use private message tools unless the user explicitly asks for their private/personal account-level inbox.',
       fallback_when_missing:
         'If workspace message tools are not visible in this client session, say the Sanka Skill or MCP tool catalog may be stale and ask the user to update/reconnect the Sanka plugin or start a fresh session.',
     };

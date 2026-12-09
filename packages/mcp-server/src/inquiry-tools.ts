@@ -1,5 +1,8 @@
 // Hand-written tools for Inquiries: the chat-based Flow object a host workspace uses to talk with its
 // own customers (sanka-api app/api/v2/inquiries). Each tool maps onto one /api/v2/inquiries route.
+// Inquiries live in Messages next to the provider threads (Gmail, Outlook, SMS, LINE, WhatsApp);
+// update_workspace_message_thread moves a provider thread through the same stages and external
+// statuses (PATCH /api/v2/workspace/messages/inbox/items/message/{id}).
 // Inquiries are not Flow Tickets (internal work tracking, the ticket tools), Sanka Bot tickets (IT
 // requests, desk_*) or the user's own Sanka Support tickets (support_*). Model keys are never readable
 // or writable here.
@@ -14,6 +17,7 @@ type ToolArgs = Record<string, unknown> | undefined;
 type JsonRecord = Record<string, unknown>;
 
 const PATH = '/api/v2/inquiries';
+const INBOX_PATH = '/api/v2/workspace/messages/inbox';
 const KNOWLEDGE_PATH = `${PATH}/settings/knowledge`;
 const FEATURE_REQUESTS_PATH = `${PATH}/feature-requests`;
 
@@ -82,10 +86,14 @@ const ERROR_HINTS: Record<string, string> = {
   INQUIRY_NOT_FOUND:
     'No inquiry with that id is visible to the connected user in this workspace; list_inquiries finds one by INQ number, requester, account or text.',
   INQUIRY_STAGE_NOT_FOUND: 'Take stage_id from list_inquiry_pipelines.',
+  INQUIRY_EXTERNAL_STATUS_NOT_FOUND: 'Take external_status_id from list_inquiry_pipelines.',
   INQUIRY_PIPELINE_NOT_FOUND:
     'Take pipeline ids from list_inquiry_pipelines (ticket pipelines from list_ticket_pipelines).',
   INQUIRY_ASSIGNEE_NOT_MEMBER: 'The assignee must be a user of this workspace.',
   FEATURE_REQUEST_NOT_FOUND: 'list_feature_requests lists the feature request ids.',
+  MESSAGE_STAGE_NOT_FOUND: 'Pass a stage of this workspace by name, internal value or id.',
+  MESSAGE_EXTERNAL_STATUS_NOT_FOUND: 'Pass an external status of this workspace by name or id.',
+  MESSAGE_ASSIGNEE_NOT_MEMBER: 'The assignee must be a user of this workspace.',
 };
 const FORBIDDEN_HINT =
   "The connected user's role does not allow this on Inquiries; a workspace admin grants it in Users & access.";
@@ -117,6 +125,8 @@ const inquiryErrorResult = (error: unknown, write: boolean): ToolCallResult | un
 };
 
 type InquiryToolDefinition = {
+  /** Defaults to inquiries; the Messages status tool is a workspace_messages tool. */
+  resource?: 'inquiries' | 'workspace_messages';
   name: string;
   title: string;
   description: string;
@@ -131,12 +141,12 @@ type InquiryToolDefinition = {
 
 const defineInquiryTool = (definition: InquiryToolDefinition): McpTool => ({
   metadata: {
-    resource: 'inquiries',
+    resource: definition.resource ?? 'inquiries',
     operation: definition.operation,
-    tags: ['inquiries'],
+    tags: [definition.resource ?? 'inquiries'],
     httpMethod: definition.httpMethod,
     httpPath: definition.httpPath,
-    operationId: `mcp.inquiries.${definition.name}`,
+    operationId: `mcp.${definition.resource ?? 'inquiries'}.${definition.name}`,
   },
   tool: {
     name: definition.name,
@@ -200,6 +210,29 @@ const resolveInquiryId = async (
 };
 
 const inquiryPath = (id: string) => `${PATH}/${encodeURIComponent(id)}`;
+
+// "me" is the connected user's auth user id.
+const connectedUserId = async (reqContext: McpRequestContext): Promise<number | ToolCallResult> => {
+  const user = readRecord(envelopeData(await reqContext.client.get('/api/v2/auth/session'))['user']);
+  return typeof user?.['id'] === 'number' ?
+      user['id']
+    : asErrorResult('Could not resolve "me" to the connected Sanka user.');
+};
+
+// "unassigned" is null, digits a user id, "me" the connected user; undefined when not passed.
+const readAssignee = (args: ToolArgs): 'me' | number | null | undefined | ToolCallResult => {
+  if (args?.['assignee'] === undefined) return undefined;
+  const assignee = readString(args['assignee'])?.toLowerCase();
+  if (assignee === 'unassigned') return null;
+  if (assignee === 'me') return 'me';
+  if (assignee && /^\d{1,12}$/.test(assignee)) return Number(assignee);
+  return asErrorResult('`assignee` must be "me", a user id or "unassigned".');
+};
+const isToolResult = (value: unknown): value is ToolCallResult =>
+  !!value && typeof value === 'object' && 'content' in value;
+
+// An external status id, or "stage" to follow the stage again (null on the API).
+const EXTERNAL_STATUS_ID = new RegExp(`^(?:stage|${UUID.source.slice(1, -1)})$`, 'i');
 
 // ---------------------------------------------------------------- shapes
 
@@ -314,7 +347,7 @@ export const listInquiriesTool = defineInquiryTool({
   name: 'list_inquiries',
   title: 'List inquiries',
   description:
-    "List the workspace's Inquiries, the conversations its own customers start by chat widget, e-mail or API, newest activity first: display id, title, stage, the status the requester sees, priority, assignee, requester and account. Filter by stage_id or external_status_id (from list_inquiry_pipelines), assignee, the host's account or requester identifier, channel, priority or text. Not for Flow ticket records (list_tickets), Sanka Bot IT requests (desk_*) or the user's own Sanka Support tickets (support_*).",
+    "List the workspace's Inquiries, the conversations its own customers start through Sanka's channels (chat widget, hosted link, e-mail, API or in-app); they appear in Messages next to the Gmail, Outlook, SMS, LINE and WhatsApp threads (list_workspace_messages). Newest activity first: display id, title, stage, the status the requester sees, priority, assignee, requester and account. Filter by stage_id or external_status_id (from list_inquiry_pipelines), assignee, the host's account or requester identifier, channel, priority or text. Not for Flow ticket records (list_tickets), Sanka Bot IT requests (desk_*) or the user's own Sanka Support tickets (support_*).",
   operation: 'read',
   httpMethod: 'get',
   httpPath: PATH,
@@ -739,7 +772,7 @@ export const updateInquiryTool = defineInquiryTool({
   name: 'update_inquiry',
   title: 'Update an inquiry',
   description:
-    'Change an inquiry\'s stage (stage_id from list_inquiry_pipelines; the requester then sees that stage\'s external status), assignee ("me", a user id, or "unassigned"), priority (or "none"), title, custom field values (by custom field id) or whether it is closed for the requester. Only the fields passed change.',
+    'Change an inquiry\'s stage (stage_id from list_inquiry_pipelines; the requester then sees that stage\'s external status), the external status the requester sees (external_status_id from list_inquiry_pipelines, kept until the next stage move, or "stage" to follow the stage again), assignee ("me", a user id, or "unassigned"), priority (or "none"), title, custom field values (by custom field id) or whether it is closed for the requester. Only the fields passed change.',
   operation: 'write',
   httpMethod: 'patch',
   httpPath: `${PATH}/{inquiry_id}`,
@@ -751,6 +784,12 @@ export const updateInquiryTool = defineInquiryTool({
     properties: {
       inquiry_id: INQUIRY_ID_SCHEMA,
       stage_id: UUID_SCHEMA('A stage id from list_inquiry_pipelines.'),
+      external_status_id: {
+        type: 'string',
+        pattern: EXTERNAL_STATUS_ID.source,
+        description:
+          'An external status id from list_inquiry_pipelines: what the requester sees until the next stage move. "stage" follows the stage again. Applied after stage_id when both are passed.',
+      },
       assignee: {
         type: 'string',
         maxLength: 20,
@@ -773,6 +812,10 @@ export const updateInquiryTool = defineInquiryTool({
     const body: JsonRecord = {};
     const stageId = readString(args?.['stage_id']);
     if (stageId) body['stage_id'] = stageId;
+    const externalStatusId = readString(args?.['external_status_id']);
+    if (externalStatusId) {
+      body['external_status_id'] = externalStatusId.toLowerCase() === 'stage' ? null : externalStatusId;
+    }
     const title = readString(args?.['title']);
     if (args?.['title'] !== undefined) {
       if (!title || title.length > TITLE_MAX_LENGTH) {
@@ -790,27 +833,20 @@ export const updateInquiryTool = defineInquiryTool({
     if (typeof args?.['closed_for_requester'] === 'boolean') {
       body['closed_for_requester'] = args['closed_for_requester'];
     }
-    const assignee = readString(args?.['assignee'])?.toLowerCase();
-    if (assignee === 'unassigned') {
-      body['assignee_user_id'] = null;
-    } else if (assignee && /^\d+$/.test(assignee)) {
-      body['assignee_user_id'] = Number(assignee);
-    } else if (assignee && assignee !== 'me') {
-      return asErrorResult('`assignee` must be "me", a user id or "unassigned".');
-    }
+    const assignee = readAssignee(args);
+    if (isToolResult(assignee)) return assignee;
+    if (assignee !== undefined && assignee !== 'me') body['assignee_user_id'] = assignee;
     if (!Object.keys(body).length && assignee !== 'me') {
       return asErrorResult(
-        'Pass at least one of stage_id, assignee, priority, title, custom_fields or closed_for_requester.',
+        'Pass at least one of stage_id, external_status_id, assignee, priority, title, custom_fields or closed_for_requester.',
       );
     }
     const id = await resolveInquiryId(reqContext, args);
     if (typeof id !== 'string') return id;
     if (assignee === 'me') {
-      const user = readRecord(envelopeData(await reqContext.client.get('/api/v2/auth/session'))['user']);
-      if (typeof user?.['id'] !== 'number') {
-        return asErrorResult('Could not resolve "me" to the connected Sanka user.');
-      }
-      body['assignee_user_id'] = user['id'];
+      const me = await connectedUserId(reqContext);
+      if (typeof me !== 'number') return me;
+      body['assignee_user_id'] = me;
     }
     const inquiry = inquiryDetail(envelopeData(await reqContext.client.patch(inquiryPath(id), { body })));
     const stage = readRecord(inquiry['stage']);
@@ -1068,6 +1104,152 @@ export const addInquiryKnowledgeTool = defineInquiryTool({
     }));
     return result({ ok: true, items, queued: data['queued'] ?? 0 }, [
       `Added ${items.length} knowledge item(s); ${data['queued'] ?? 0} queued for reading.`,
+    ]);
+  },
+});
+
+// ---------------------------------------------------------------- Messages status
+
+// A stage or external status passed by id, internal value or name (any case). Several pipelines
+// can share a name: the default pipeline wins, otherwise the match must be unique.
+const STATUS_LOOKUP_MAX = 40;
+const pickByName = (
+  options: JsonRecord[],
+  value: string,
+  keys: string[],
+  defaultPipelineId?: string,
+): JsonRecord | JsonRecord[] | undefined => {
+  const wanted = value.trim().toLowerCase();
+  const byId = options.find((option) => readString(option['id'])?.toLowerCase() === wanted);
+  if (byId) return byId;
+  const matches = options.filter((option) =>
+    keys.some((key) => readString(option[key])?.trim().toLowerCase() === wanted),
+  );
+  const inDefault = matches.filter((option) => option['pipeline_id'] === defaultPipelineId);
+  if (inDefault.length === 1) return inDefault[0];
+  if (matches.length === 1) return matches[0];
+  return matches.length ? matches : undefined;
+};
+
+const describeStatuses = (catalog: JsonRecord): string => {
+  const pipelines = new Map(
+    records(catalog['pipelines']).map((pipeline) => [pipeline['id'], readString(pipeline['name']) ?? '']),
+  );
+  const stages = records(catalog['stages'])
+    .slice(0, STATUS_LOOKUP_MAX)
+    .map(
+      (stage) =>
+        `${stage['name']} (${stage['internal_value']}${
+          pipelines.size > 1 ? `, ${pipelines.get(stage['pipeline_id']) ?? 'pipeline'}` : ''
+        }) ${stage['id']}`,
+    );
+  const statuses = records(catalog['external_statuses'])
+    .slice(0, STATUS_LOOKUP_MAX)
+    .map((status) => `${status['name']} (${status['kind']}) ${status['id']}`);
+  return `Stages: ${stages.join('; ') || 'none'}. External statuses: ${statuses.join('; ') || 'none'}.`;
+};
+
+export const updateWorkspaceMessageThreadTool = defineInquiryTool({
+  resource: 'workspace_messages',
+  name: 'update_workspace_message_thread',
+  title: 'Update a workspace message thread',
+  description:
+    "Move a shared workspace inbox thread (Gmail, Outlook, SMS, LINE or WhatsApp, in Messages) to another internal status (stage), set the external status the customer is shown, or change its assignee. Threads use the same pipelines, stages and external statuses as inquiries; get_workspace_message_thread and list_workspace_messages show each thread's current stage and external_status. Pass stage and external_status by name, internal value or id; an unknown one returns this workspace's stages and external statuses. A stage move resets the external status to the stage's; an external_status set is kept until the next stage move, and \"stage\" follows the stage again. Only the fields passed change. For inquiries (INQ-n) use update_inquiry instead.",
+  operation: 'write',
+  httpMethod: 'patch',
+  httpPath: `${INBOX_PATH}/items/message/{thread_id}`,
+  idempotent: true,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['thread_id'],
+    properties: {
+      thread_id: UUID_SCHEMA('The workspace message thread id, from list_workspace_messages.'),
+      stage: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 120,
+        description: 'The internal status: a stage name (such as "In progress"), internal value or id.',
+      },
+      external_status: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 120,
+        description:
+          'What the customer is shown: an external status name (such as "Waiting for you") or id, or "stage" to follow the stage again.',
+      },
+      assignee: {
+        type: 'string',
+        maxLength: 20,
+        description: '"me", a workspace user id, or "unassigned".',
+      },
+    },
+  },
+  run: async (reqContext, args) => {
+    const threadId = readString(args?.['thread_id']);
+    if (!threadId || !UUID.test(threadId)) return asErrorResult('`thread_id` must be a thread id (UUID).');
+    const stageRef = readString(args?.['stage']);
+    const externalRef = readString(args?.['external_status']);
+    const assignee = readAssignee(args);
+    if (isToolResult(assignee)) return assignee;
+    if (!stageRef && !externalRef && assignee === undefined) {
+      return asErrorResult('Pass at least one of stage, external_status or assignee.');
+    }
+
+    const body: JsonRecord = {};
+    const followStage = externalRef?.toLowerCase() === 'stage';
+    const needsCatalog =
+      (stageRef && !UUID.test(stageRef)) || (externalRef && !followStage && !UUID.test(externalRef));
+    if (needsCatalog) {
+      const catalog = envelopeData(
+        await reqContext.client.get(INBOX_PATH, { query: { kind: 'message', page_size: 1 } }),
+      );
+      const defaultPipelineId = readString(catalog['default_pipeline_id']);
+      for (const [ref, key, options, names] of [
+        [stageRef, 'stage_id', records(catalog['stages']), ['name', 'name_en', 'name_ja', 'internal_value']],
+        [
+          followStage ? undefined : externalRef,
+          'external_status_id',
+          records(catalog['external_statuses']),
+          ['name', 'name_en', 'name_ja'],
+        ],
+      ] as const) {
+        if (!ref || UUID.test(ref)) continue;
+        const match = pickByName(options, ref, [...names], defaultPipelineId);
+        const label = key === 'stage_id' ? 'stage' : 'external status';
+        if (!match || Array.isArray(match)) {
+          return asErrorResult(
+            `Nothing was changed: ${
+              match ? 'more than one' : 'no'
+            } ${label} matches "${ref}". ${describeStatuses(catalog)}`,
+          );
+        }
+        body[key] = match['id'];
+      }
+    }
+    if (stageRef && UUID.test(stageRef)) body['stage_id'] = stageRef;
+    if (externalRef && UUID.test(externalRef)) body['external_status_id'] = externalRef;
+    if (followStage) body['external_status_id'] = null;
+    if (assignee === 'me') {
+      const me = await connectedUserId(reqContext);
+      if (typeof me !== 'number') return me;
+      body['assignee_id'] = me;
+    } else if (assignee !== undefined) {
+      body['assignee_id'] = assignee;
+    }
+
+    const row = envelopeData(
+      await reqContext.client.patch(`${INBOX_PATH}/items/message/${encodeURIComponent(threadId)}`, { body }),
+    );
+    const status = readRecord(row['status']);
+    const external = readRecord(row['external_status']);
+    const owner = readRecord(row['assignee']);
+    return result({ ok: true, thread: row }, [
+      `Updated "${clip(row['title'] || 'thread')}": status ${
+        status?.['name'] || status?.['value'] || '?'
+      }, customer sees ${external?.['name'] ?? '?'}${row['closed'] ? ' (closed)' : ''}, ${
+        owner ? `assigned to ${owner['name'] ?? `user ${owner['id']}`}` : 'unassigned'
+      }.`,
     ]);
   },
 });

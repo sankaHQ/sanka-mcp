@@ -26,7 +26,7 @@ import Sanka from 'sanka-sdk';
 import { browserUseTool } from './browser-use-tools';
 import { getCapabilityGuidanceTool } from './capability-guidance-tools';
 import { getCargoCatalogTool, importCargoCatalogTool } from './cargo-catalog-tools';
-import { inquiryTools } from './inquiry-tools';
+import { inquiryTools, updateWorkspaceMessageThreadTool } from './inquiry-tools';
 import { isSupportAdminTool, readSupportAdminAccess, supportTools } from './support-tools';
 import { codeTool } from './code-tool';
 import {
@@ -1051,6 +1051,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmUpdateWorkspaceMessageDraftTool,
     crmGetWorkspaceMessageThreadTool,
     crmReplyWorkspaceMessageThreadTool,
+    updateWorkspaceMessageThreadTool,
     crmQueryRecordsTool,
     crmAggregateRecordsTool,
     crmListAppBlueprintTemplatesTool,
