@@ -80,7 +80,10 @@ class FakeBrowserDriver implements BrowserDriverClient {
     return commandResult({ stdout: this.evalOutputs.shift() ?? this.evalOutputs[0] ?? '{}' });
   }
 
-  async click(): Promise<BrowserCommandResult> {
+  clicks: string[] = [];
+
+  async click(input: { selector: string }): Promise<BrowserCommandResult> {
+    this.clicks.push(input.selector);
     return commandResult();
   }
 
@@ -211,7 +214,7 @@ describe('browser_use worker', () => {
         ok: true,
         service: 'sanka-browser-use-worker',
         auth_required: false,
-        workflows: ['demo.hubspot.company_avatar'],
+        workflows: ['demo.hubspot.company_avatar', 'public.read_page'],
         drivers: ['agent_browser'],
         headed: false,
       });
@@ -436,5 +439,77 @@ describe('browser_use worker', () => {
 
     expect(response.status).toBe('unsupported_driver');
     expect(response.result).toEqual({ supported_drivers: ['agent_browser'] });
+  });
+});
+
+describe('public.read_page', () => {
+  const readPage = (url: string, page = 1): BrowserUseWorkerPayload => ({
+    workflow: 'public.read_page',
+    driver: 'agent_browser',
+    input: { url, goal: 'pricing', page },
+  });
+
+  it.each([
+    'http://93.184.216.34/',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://10.0.0.5/admin',
+    'https://[::1]/',
+    'https://localhost/',
+    'https://user:secret@93.184.216.34/',
+  ])('refuses %s without opening a browser', async (url) => {
+    const driver = new FakeBrowserDriver();
+    const response = await runBrowserUseWorkerPayload({
+      config: await testConfig(),
+      driver,
+      payload: readPage(url),
+      runId: 'run-refused',
+    });
+
+    expect(response.status).toBe('refused');
+    expect(driver.openedURLs).toEqual([]);
+  });
+
+  it('refuses a page that redirected to a private address and still closes the session', async () => {
+    const driver = new FakeBrowserDriver();
+    driver.currentURL = 'https://127.0.0.1/internal';
+    driver.evalOutputs = [JSON.stringify({ text: 'internal secrets' })];
+    const response = await runBrowserUseWorkerPayload({
+      config: await testConfig(),
+      driver,
+      payload: readPage('https://93.184.216.34/start'),
+      runId: 'run-redirect',
+    });
+
+    expect(response.status).toBe('refused');
+    expect(JSON.stringify(response.result)).not.toContain('internal secrets');
+    expect(driver.closedSessions).toHaveLength(1);
+  });
+
+  it('reads a public page in pages with a screenshot, read-only, in a profile it deletes', async () => {
+    const config = await testConfig();
+    const driver = new FakeBrowserDriver();
+    driver.currentURL = 'https://93.184.216.34/pricing';
+    driver.title = 'Pricing';
+    driver.evalOutputs = [JSON.stringify(JSON.stringify({ text: `${'a'.repeat(6000)}\n\n\nsecond page` }))];
+    const response = await runBrowserUseWorkerPayload({
+      config,
+      driver,
+      payload: readPage('https://93.184.216.34/pricing', 2),
+      runId: 'run-read',
+    });
+
+    expect(response.status).toBe('succeeded');
+    expect(response.result).toEqual({
+      url: 'https://93.184.216.34/pricing',
+      title: 'Pricing',
+      text: '\n\nsecond page',
+      page: 2,
+      pages: 2,
+      screenshot: { ref: 'run-read/page.png' },
+    });
+    expect(driver.clicks).toEqual([]);
+    expect(driver.uploads).toEqual([]);
+    expect(driver.closedSessions).toHaveLength(1);
+    await expect(fs.readdir(path.join(config.profileRoot, 'public-read'))).resolves.toEqual([]);
   });
 });

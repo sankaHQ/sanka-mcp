@@ -4,6 +4,7 @@ import express from 'express';
 import { expressErrorLogger, expressRequestLogger } from '../http-logging';
 import { getOptionalLogger, serializeError } from '../logger';
 import { runHubSpotAvatarWorkflow } from './hubspot-avatar';
+import { runPublicReadPageWorkflow } from './public-read-page';
 import {
   BrowserDriverClient,
   BrowserUseDriver,
@@ -18,7 +19,7 @@ type CreateBrowserUseWorkerAppOptions = {
   driver: BrowserDriverClient;
 };
 
-const SUPPORTED_WORKFLOWS: BrowserUseWorkflow[] = ['demo.hubspot.company_avatar'];
+export const SUPPORTED_WORKFLOWS: BrowserUseWorkflow[] = ['demo.hubspot.company_avatar', 'public.read_page'];
 const SUPPORTED_DRIVERS: BrowserUseDriver[] = ['agent_browser'];
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 120000;
@@ -191,6 +192,10 @@ export const runBrowserUseWorkerPayload = async ({
       warnings: ['This worker currently implements agent_browser only.'],
       workflow,
     });
+  }
+
+  if (workflow === 'public.read_page') {
+    return runPublicReadPageWorkflow({ config, driver, payload, runId });
   }
 
   if (workflow === 'demo.hubspot.company_avatar') {

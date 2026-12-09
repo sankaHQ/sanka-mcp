@@ -1,4 +1,4 @@
-export type BrowserUseWorkflow = 'demo.hubspot.company_avatar';
+export type BrowserUseWorkflow = 'demo.hubspot.company_avatar' | 'public.read_page';
 export type BrowserUseDriver = 'agent_browser' | 'playwright' | 'browser_use_oss' | 'browser_use_cloud';
 
 export type BrowserUseWorkerPayload = {
