@@ -287,11 +287,11 @@ const approvalLines = (pending: JsonRecord | undefined): string[] => {
 };
 
 // The status of one request in a few lines: state, what Sanka Bot asks, its latest message and the page.
-// With the workspace's `desk-chat-without-ticket` flag, a Sanka Bot chat is not a ticket until a
-// change is planned on it, a person takes it or the person asks for one (sanka-api
-// console-and-mcp.md §2). desk_create_ticket always files a ticket.
+// With the workspace's `desk-chat-without-ticket` or `bot-agentic` flag, a Sanka Bot chat is not a
+// ticket; tickets are opened from it and linked to it (sanka-api console-and-mcp.md §2,
+// plan/sanka-bot/agentic contract §1). desk_create_ticket always files a ticket.
 const CHAT_ONLY_LINE =
-  "This is a chat with Sanka Bot, not a ticket: it has no number and is not in the IT team's Tickets. It becomes one when a change is planned on it, a person takes it or the person asks for one on the Sanka Bot page.";
+  "This is a chat with Sanka Bot, not a ticket: it has no number and is not in the IT team's Tickets. The tickets it opened or was added to are listed below.";
 const LINK_ROLES: Record<string, string> = {
   opened: 'opened by this chat',
   added_to: 'this chat was added to it',
@@ -451,7 +451,7 @@ export const deskCreateTicketTool = defineDeskTool({
   name: 'desk_create_ticket',
   title: 'File an IT request with Sanka Bot',
   description:
-    "File an IT request for the connected user with their company's IT service desk in Sanka Bot: access, accounts, login problems, a joiner or leaver, app settings or an IT question, in the user's own words. For a request about another person, such as a new hire or a leaver, pass their e-mail as subject_email. Sanka Bot may answer, ask follow-up questions or need approvals before anything changes; this tool cannot approve anything. Follow the request with desk_get_ticket_status or on the Sanka Bot page (console_url); Sanka Bot also posts status changes where a request came from, such as Slack or e-mail. It always files a ticket with a number, even where Sanka Bot chats only become tickets when work, a person or the requester needs one. Workspaces without Sanka Bot answer DESK_NOT_ENABLED; never file IT requests with create_ticket instead. To retry, pass the client_key of the first attempt; without one, the same text within the hour returns the first request instead of a duplicate.",
+    "File an IT request for the connected user with their company's IT service desk in Sanka Bot: access, accounts, login problems, a joiner or leaver, app settings or an IT question, in the user's own words. For a request about another person, such as a new hire or a leaver, pass their e-mail as subject_email. Sanka Bot may answer, ask follow-up questions or need approvals before anything changes; this tool cannot approve anything. Follow the request with desk_get_ticket_status or on the Sanka Bot page (console_url); Sanka Bot also posts status changes where a request came from, such as Slack or e-mail. It always files a ticket with a number, even where a Sanka Bot chat is not a ticket. In a chat, Sanka Bot does not pass a request to a person by itself: when it can't do something it says so and offers a ticket, and it opens one when the person asks. Workspaces without Sanka Bot answer DESK_NOT_ENABLED; never file IT requests with create_ticket instead. To retry, pass the client_key of the first attempt; without one, the same text within the hour returns the first request instead of a duplicate.",
   operation: 'write',
   httpMethod: 'post',
   httpPath: MY_TICKETS_PATH,

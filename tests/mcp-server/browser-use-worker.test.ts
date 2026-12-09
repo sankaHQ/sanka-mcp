@@ -39,6 +39,9 @@ class FakeBrowserDriver implements BrowserDriverClient {
   ];
   uploads: Array<{ selector: string; filePath: string }> = [];
   openedURLs: string[] = [];
+  proxy: string | undefined;
+  // Stands in for the page itself while its text is read: navigating, fetching sub-resources.
+  whileEvaluating: ((proxy: string | undefined) => Promise<void>) | undefined;
   closedSessions: string[] = [];
 
   async version(): Promise<string> {
@@ -56,8 +59,10 @@ class FakeBrowserDriver implements BrowserDriverClient {
     url: string;
     headed: boolean;
     timeoutMs: number;
+    proxy?: string;
   }): Promise<BrowserCommandResult> {
     this.openedURLs.push(input.url);
+    this.proxy = input.proxy;
     return commandResult({
       exitCode: this.openExitCode,
       stderr: this.openExitCode === 0 ? '' : 'open timed out',
@@ -77,10 +82,14 @@ class FakeBrowserDriver implements BrowserDriverClient {
   }
 
   async evaluate(): Promise<BrowserCommandResult> {
+    await this.whileEvaluating?.(this.proxy);
     return commandResult({ stdout: this.evalOutputs.shift() ?? this.evalOutputs[0] ?? '{}' });
   }
 
-  async click(): Promise<BrowserCommandResult> {
+  clicks: string[] = [];
+
+  async click(input: { selector: string }): Promise<BrowserCommandResult> {
+    this.clicks.push(input.selector);
     return commandResult();
   }
 
@@ -169,6 +178,28 @@ const closeServer = async (server: http.Server): Promise<void> => {
   });
 };
 
+/** Sends one request through the browser's proxy: its status, or how it ended without one. */
+const proxyRequest = (proxy: string | undefined, method: string, target: string): Promise<number | string> =>
+  new Promise((resolve) => {
+    if (!proxy) {
+      resolve('no proxy');
+      return;
+    }
+    const { hostname, port } = new URL(proxy);
+    const request = http.request({ host: hostname, port, method, path: target });
+    request.on('connect', (response, socket) => {
+      socket.destroy();
+      resolve(response.statusCode ?? 'no status');
+    });
+    request.on('response', (response) => {
+      response.resume();
+      resolve(response.statusCode ?? 'no status');
+    });
+    request.on('error', () => resolve('unreachable'));
+    request.on('close', () => resolve('closed'));
+    request.end();
+  });
+
 afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
@@ -211,7 +242,7 @@ describe('browser_use worker', () => {
         ok: true,
         service: 'sanka-browser-use-worker',
         auth_required: false,
-        workflows: ['demo.hubspot.company_avatar'],
+        workflows: ['demo.hubspot.company_avatar', 'public.read_page'],
         drivers: ['agent_browser'],
         headed: false,
       });
@@ -436,5 +467,155 @@ describe('browser_use worker', () => {
 
     expect(response.status).toBe('unsupported_driver');
     expect(response.result).toEqual({ supported_drivers: ['agent_browser'] });
+  });
+});
+
+describe('public.read_page', () => {
+  const readPage = (url: string, page = 1): BrowserUseWorkerPayload => ({
+    workflow: 'public.read_page',
+    driver: 'agent_browser',
+    input: { url, goal: 'pricing', page },
+  });
+
+  it.each([
+    'http://93.184.216.34/',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://10.0.0.5/admin',
+    'https://[::1]/',
+    'https://[::ffff:a9fe:a9fe]/',
+    'https://[::ffff:127.0.0.1]/',
+    'https://[::7f00:1]/',
+    'https://[64:ff9b::a00:5]/',
+    'https://[::]/',
+    'https://[fd12:3456::1]/',
+    'https://[fe80::1]/',
+    'https://[ff02::1]/',
+    'https://[2001:db8::1]/',
+    'https://2130706433/',
+    'https://0177.0.0.1/',
+    'https://0x7f.1/',
+    'https://localhost/',
+    'https://user:secret@93.184.216.34/',
+  ])('refuses %s without opening a browser', async (url) => {
+    const driver = new FakeBrowserDriver();
+    const response = await runBrowserUseWorkerPayload({
+      config: await testConfig(),
+      driver,
+      payload: readPage(url),
+      runId: 'run-refused',
+    });
+
+    expect(response.status).toBe('refused');
+    expect(driver.openedURLs).toEqual([]);
+  });
+
+  it('refuses a page that redirected to a private address and still closes the session', async () => {
+    const driver = new FakeBrowserDriver();
+    driver.currentURL = 'https://127.0.0.1/internal';
+    driver.evalOutputs = [JSON.stringify({ text: 'internal secrets' })];
+    const response = await runBrowserUseWorkerPayload({
+      config: await testConfig(),
+      driver,
+      payload: readPage('https://93.184.216.34/start'),
+      runId: 'run-redirect',
+    });
+
+    expect(response.status).toBe('refused');
+    expect(JSON.stringify(response.result)).not.toContain('internal secrets');
+    expect(driver.closedSessions).toHaveLength(1);
+  });
+
+  it('discards the read when the page navigates to a private address while it is read', async () => {
+    const config = await testConfig();
+    const driver = new FakeBrowserDriver();
+    driver.currentURL = 'https://93.184.216.34/start';
+    driver.evalOutputs = [JSON.stringify({ text: 'internal secrets' })];
+    driver.whileEvaluating = async () => {
+      driver.currentURL = 'http://10.0.0.5:8080/admin';
+    };
+    const response = await runBrowserUseWorkerPayload({
+      config,
+      driver,
+      payload: readPage('https://93.184.216.34/start'),
+      runId: 'run-moved',
+    });
+
+    expect(response.status).toBe('refused');
+    expect(response.result).toEqual({ reason: 'page_changed_while_read' });
+    await expect(fs.readdir(path.join(config.artifactDir, 'run-moved'))).resolves.toEqual([]);
+  });
+
+  it('sends the browser through a proxy that refuses every non-public or non-https request', async () => {
+    const internalHits: string[] = [];
+    const internal = http.createServer((request, response) => {
+      internalHits.push(request.url ?? '');
+      response.end('internal secrets');
+    });
+    internal.on('connection', () => internalHits.push('tcp'));
+    await new Promise<void>((resolve) => internal.listen(0, '127.0.0.1', resolve));
+    const internalPort = (internal.address() as AddressInfo).port;
+    const statuses: Record<string, number | string> = {};
+    const driver = new FakeBrowserDriver();
+    driver.currentURL = 'https://93.184.216.34/start';
+    driver.evalOutputs = [JSON.stringify({ text: 'public page' })];
+    driver.whileEvaluating = async (proxy) => {
+      for (const target of [
+        '127.0.0.1:443',
+        `127.0.0.1:${internalPort}`,
+        '[::ffff:7f00:1]:443',
+        '[::ffff:a9fe:a9fe]:443',
+        '[::7f00:1]:443',
+        '2130706433:443',
+        'localhost:443',
+        '169.254.169.254:443',
+        '93.184.216.34:8443',
+      ]) {
+        statuses[`CONNECT ${target}`] = await proxyRequest(proxy, 'CONNECT', target);
+      }
+      statuses['GET plain http'] = await proxyRequest(proxy, 'GET', `http://127.0.0.1:${internalPort}/`);
+    };
+    try {
+      const response = await runBrowserUseWorkerPayload({
+        config: await testConfig(),
+        driver,
+        payload: readPage('https://93.184.216.34/start'),
+        runId: 'run-proxied',
+      });
+
+      expect(response.status).toBe('succeeded');
+      expect(Object.values(statuses)).toEqual(new Array(10).fill(403));
+      expect(internalHits).toEqual([]);
+      await expect(proxyRequest(driver.proxy, 'CONNECT', '93.184.216.34:443')).resolves.toBe('unreachable');
+    } finally {
+      await closeServer(internal);
+    }
+  });
+
+  it('reads a public page in pages with a screenshot, read-only, in a profile it deletes', async () => {
+    const config = await testConfig();
+    const driver = new FakeBrowserDriver();
+    driver.currentURL = 'https://93.184.216.34/pricing';
+    driver.title = 'Pricing';
+    driver.evalOutputs = [JSON.stringify(JSON.stringify({ text: `${'a'.repeat(6000)}\n\n\nsecond page` }))];
+    const response = await runBrowserUseWorkerPayload({
+      config,
+      driver,
+      payload: readPage('https://93.184.216.34/pricing', 2),
+      runId: 'run-read',
+    });
+
+    expect(response.status).toBe('succeeded');
+    expect(response.result).toEqual({
+      url: 'https://93.184.216.34/pricing',
+      title: 'Pricing',
+      text: '\n\nsecond page',
+      page: 2,
+      pages: 2,
+      screenshot: { ref: 'run-read/page.png' },
+    });
+    expect(driver.clicks).toEqual([]);
+    expect(driver.uploads).toEqual([]);
+    expect(driver.closedSessions).toHaveLength(1);
+    await expect(fs.readdir(path.join(config.profileRoot, 'public-read'))).resolves.toEqual([]);
   });
 });
