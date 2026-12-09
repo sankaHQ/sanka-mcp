@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import path from 'node:path';
+import { startEgressProxy } from './egress-proxy';
+import { checkPublicUrl, defaultLookup } from './public-address';
 import {
   BrowserDriverClient,
   BrowserUseWorkerConfig,
@@ -16,8 +16,10 @@ import {
  *
  * One https:// page in a fresh browser profile that is deleted afterwards: no stored login, no
  * cookies kept, no click, no typing, no form sent. The address and the page the browser ends on
- * must be public (no private, loopback, link-local or metadata address). It returns the page's
- * visible text cut into pages (`input.page` picks one) and a reference to one screenshot.
+ * must be public (no private, loopback, link-local or metadata address), and every request the
+ * browser makes goes through an egress proxy that only opens public https:// connections
+ * (`egress-proxy.ts`). It returns the page's visible text cut into pages (`input.page` picks one)
+ * and a reference to one screenshot, and discards both if the page moved while they were read.
  */
 
 export type PublicReadPageResult = {
@@ -29,103 +31,10 @@ export type PublicReadPageResult = {
   screenshot: { ref: string } | null;
 };
 
-export type AddressLookup = (hostname: string) => Promise<string[]>;
-
 export const PAGE_CHARS = 6000;
 const MAX_PAGES = 20;
 const OPEN_TIMEOUT_MS = 25000;
 const STEP_TIMEOUT_MS = 8000;
-
-const defaultLookup: AddressLookup = async (hostname) =>
-  (await dns.lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address);
-
-const ipv4Private = (address: string): boolean => {
-  const [a = 0, b = 0, c = 0] = address.split('.').map((part) => Number.parseInt(part, 10));
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0 && c === 0) ||
-    (a === 192 && b === 0 && c === 2) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    (a === 198 && b === 51 && c === 100) ||
-    (a === 203 && b === 0 && c === 113)
-  );
-};
-
-/** Whether an address is anything but a public unicast one. */
-export const isPrivateAddress = (address: string): boolean => {
-  const kind = net.isIP(address);
-  if (kind === 4) {
-    return ipv4Private(address);
-  }
-  if (kind !== 6) {
-    return true;
-  }
-  const lower = address.toLowerCase();
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-  if (mapped?.[1]) {
-    return ipv4Private(mapped[1]);
-  }
-  return (
-    lower === '::' ||
-    lower === '::1' ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd') ||
-    /^fe[89ab]/.test(lower) ||
-    lower.startsWith('ff') ||
-    lower.startsWith('64:ff9b:') ||
-    lower.startsWith('2001:db8:')
-  );
-};
-
-/** A public https:// address, or why it is refused. */
-export const checkPublicUrl = async (
-  value: string,
-  lookup: AddressLookup = defaultLookup,
-): Promise<{ ok: true; url: string } | { ok: false; reason: string }> => {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return { ok: false, reason: 'not_a_url' };
-  }
-  if (url.protocol !== 'https:') {
-    return { ok: false, reason: 'not_https' };
-  }
-  if (url.username || url.password) {
-    return { ok: false, reason: 'credentials_in_url' };
-  }
-  if (url.port && url.port !== '443') {
-    return { ok: false, reason: 'non_standard_port' };
-  }
-  const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (
-    !hostname ||
-    hostname === 'localhost' ||
-    hostname.endsWith('.localhost') ||
-    hostname.endsWith('.local') ||
-    hostname.endsWith('.internal') ||
-    !(net.isIP(hostname) || hostname.includes('.'))
-  ) {
-    return { ok: false, reason: 'private_address' };
-  }
-  let addresses: string[];
-  try {
-    addresses = net.isIP(hostname) ? [hostname] : await lookup(hostname);
-  } catch {
-    return { ok: false, reason: 'not_resolved' };
-  }
-  if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
-    return { ok: false, reason: 'private_address' };
-  }
-  return { ok: true, url: url.toString() };
-};
 
 const TEXT_SCRIPT = "JSON.stringify({text: document.body ? document.body.innerText : ''})";
 
@@ -206,7 +115,14 @@ export const runPublicReadPageWorkflow = async ({
   const session = `public_read_${crypto.randomUUID()}`;
   const profilePath = path.join(config.profileRoot, 'public-read', runId);
   await fs.mkdir(profilePath, { recursive: true });
+  const proxy = await startEgressProxy({ lookup });
   const step = { session, profilePath, timeoutMs: STEP_TIMEOUT_MS };
+  const shotName = `${runId}/page.png`;
+  const shotPath = path.join(config.artifactDir, shotName);
+  const moved = (reason: string): BrowserUseWorkerResponse =>
+    respond(payload, runId, 'refused', 'The page sent the browser to an address that cannot be opened.', {
+      reason,
+    });
   try {
     const opened = await driver.open({
       session,
@@ -214,6 +130,7 @@ export const runPublicReadPageWorkflow = async ({
       url: checked.url,
       headed: false,
       timeoutMs: OPEN_TIMEOUT_MS,
+      proxy: proxy.url,
     });
     if (opened.exitCode !== 0) {
       const timedOut = /time(d)?\s?out/i.test(opened.stderr) || opened.durationMs >= OPEN_TIMEOUT_MS;
@@ -228,22 +145,18 @@ export const runPublicReadPageWorkflow = async ({
     const landed = (await driver.getURL(step)).stdout.trim() || checked.url;
     const final = await checkPublicUrl(landed, lookup);
     if (!final.ok) {
-      return respond(
-        payload,
-        runId,
-        'refused',
-        'The page sent the browser to an address that cannot be opened.',
-        {
-          reason: final.reason,
-        },
-      );
+      return moved(final.reason);
     }
     const title = (await driver.getTitle(step)).stdout.trim();
     const text = tidy(parseText((await driver.evaluate({ ...step, script: TEXT_SCRIPT })).stdout));
-    const shotName = `${runId}/page.png`;
-    const shotPath = path.join(config.artifactDir, shotName);
     await fs.mkdir(path.dirname(shotPath), { recursive: true });
     const shot = await driver.screenshot({ ...step, outputPath: shotPath });
+    // The page may have navigated while it was read: keep the read only if it stayed put.
+    const after = (await driver.getURL(step)).stdout.trim();
+    if (after !== landed) {
+      await fs.rm(shotPath, { force: true });
+      return moved('page_changed_while_read');
+    }
     const paged = pageOf(text, page);
     const result: PublicReadPageResult = {
       url: final.url,
@@ -256,6 +169,7 @@ export const runPublicReadPageWorkflow = async ({
     return respond(payload, runId, 'succeeded', 'Read the page.', result);
   } finally {
     await driver.closeSession(session).catch(() => undefined);
+    await proxy.close();
     await fs.rm(profilePath, { recursive: true, force: true }).catch(() => undefined);
   }
 };
