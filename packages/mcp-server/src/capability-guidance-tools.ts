@@ -1253,6 +1253,44 @@ const buildGuidance = (
     };
   }
 
+  if (
+    includesAny(combined, [
+      'goal',
+      'goals',
+      'kpi',
+      'okr',
+      'quota',
+      'revenue target',
+      'monthly target',
+      '目標',
+      '売上目標',
+      '達成率',
+      '목표',
+      'sasaran',
+    ])
+  ) {
+    return {
+      capability_version: CAPABILITY_GUIDANCE_VERSION,
+      intent_family: 'goals',
+      supported: true,
+      recommended_tools: [
+        'list_goal_metrics',
+        'list_goals',
+        'get_goal',
+        'create_goal',
+        'update_goal',
+        'set_goal_targets',
+        'get_goal_progress',
+      ],
+      route:
+        "Create and track goals natively with Sanka Goal tools instead of writing static goal Docs. Call list_goal_metrics first to inspect available templates and custom metric definitions, compose one or more generic Goals matching the user's targets with create_goal and set_goal_targets, and read live target-versus-actual progress with list_goals, get_goal, and get_goal_progress.",
+      mutation_policy:
+        'list_goal_metrics, list_goals, get_goal, and get_goal_progress are read-only. Confirm targets and metric definitions with the user before create_goal, update_goal, set_goal_targets, or delete_goal.',
+      fallback_when_missing:
+        'If these tools are not visible in this client session, ask the user to update or reconnect the Sanka plugin or start a fresh MCP session.',
+    };
+  }
+
   return {
     capability_version: CAPABILITY_GUIDANCE_VERSION,
     intent_family: 'general_sanka_capability',
