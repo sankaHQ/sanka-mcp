@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import { AgentBrowserClient } from './browser-use-worker/agent-browser';
-import { buildBrowserUseWorkerConfig, createBrowserUseWorkerApp } from './browser-use-worker/server';
+import {
+  SUPPORTED_WORKFLOWS,
+  buildBrowserUseWorkerConfig,
+  createBrowserUseWorkerApp,
+} from './browser-use-worker/server';
 import { configureLogger, getLogger } from './logger';
 
 const readPort = (): number => {
@@ -30,7 +34,7 @@ const server = app.listen(port, () => {
       event: 'worker.started',
       port,
       auth_required: Boolean(config.workerToken),
-      workflows: ['demo.hubspot.company_avatar'],
+      workflows: SUPPORTED_WORKFLOWS,
       driver: 'agent_browser',
     },
     'Sanka browser-use worker started',

@@ -1,4 +1,4 @@
-export type BrowserUseWorkflow = 'demo.hubspot.company_avatar';
+export type BrowserUseWorkflow = 'demo.hubspot.company_avatar' | 'public.read_page';
 export type BrowserUseDriver = 'agent_browser' | 'playwright' | 'browser_use_oss' | 'browser_use_cloud';
 
 export type BrowserUseWorkerPayload = {
@@ -44,6 +44,8 @@ export type BrowserDriverClient = {
     url: string;
     headed: boolean;
     timeoutMs: number;
+    /** Send all of the session's traffic, loopback included, through this http:// proxy. */
+    proxy?: string;
   }): Promise<BrowserCommandResult>;
   getURL(input: { session: string; profilePath: string; timeoutMs: number }): Promise<BrowserCommandResult>;
   getTitle(input: { session: string; profilePath: string; timeoutMs: number }): Promise<BrowserCommandResult>;
