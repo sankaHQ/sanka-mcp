@@ -59,6 +59,8 @@ export const SANKA_MCP_DELEGATED_SCOPES = [
   'goals:write',
   'incentives:read',
   'incentives:write',
+  'inquiries:read',
+  'inquiries:write',
   'inventories:read',
   'inventories:write',
   'inventory_transactions:read',
