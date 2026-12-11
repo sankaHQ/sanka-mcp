@@ -287,11 +287,11 @@ const approvalLines = (pending: JsonRecord | undefined): string[] => {
 };
 
 // The status of one request in a few lines: state, what Sanka Bot asks, its latest message and the page.
-// With the workspace's `desk-chat-without-ticket` or `bot-agentic` flag, a Sanka Bot chat is not a
-// ticket; tickets are opened from it and linked to it (sanka-api console-and-mcp.md §2,
-// plan/sanka-bot/agentic contract §1). desk_create_ticket always files a ticket.
+// A Sanka Bot chat is not a ticket; tickets are opened from it and linked to it (sanka-api
+// console-and-mcp.md §2, plan/sanka-bot/agentic contract §1). desk_create_ticket always files a
+// ticket.
 const CHAT_ONLY_LINE =
-  "This is a chat with Sanka Bot, not a ticket: it has no number and is not in the IT team's Tickets. The tickets it opened or was added to are listed below.";
+  'This is a chat with Sanka Bot, not a ticket: it has no number and is not in Tickets. The tickets it opened or was added to are listed below.';
 const LINK_ROLES: Record<string, string> = {
   opened: 'opened by this chat',
   added_to: 'this chat was added to it',
