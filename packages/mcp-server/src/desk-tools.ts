@@ -291,7 +291,7 @@ const approvalLines = (pending: JsonRecord | undefined): string[] => {
 // console-and-mcp.md §2, plan/sanka-bot/agentic contract §1). desk_create_ticket always files a
 // ticket.
 const CHAT_ONLY_LINE =
-  "This is a chat with Sanka Bot, not a ticket: it has no number and is not in Tickets. The tickets it opened or was added to are listed below.";
+  'This is a chat with Sanka Bot, not a ticket: it has no number and is not in Tickets. The tickets it opened or was added to are listed below.';
 const LINK_ROLES: Record<string, string> = {
   opened: 'opened by this chat',
   added_to: 'this chat was added to it',
