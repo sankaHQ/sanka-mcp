@@ -267,7 +267,7 @@ const cases: Array<{
     ],
     requests: [{ method: 'GET', url: `${MY_TICKETS}/${TICKET_ID}` }],
     text: [
-      "This is a chat with Sanka Bot, not a ticket: it has no number and is not in the IT team's Tickets.",
+      "This is a chat with Sanka Bot, not a ticket: it has no number and is not in Tickets.",
       'Tickets from this chat:\n- #7 "Printer jammed" (this chat was added to it), open',
     ],
   },
