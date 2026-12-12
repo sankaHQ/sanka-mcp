@@ -191,11 +191,13 @@ The hosted endpoint on `/mcp` exposes the packaged AI-client tool surface:
   - Ticket messages list attachment IDs under `attachment_files`. Pass one to `support_read_my_attachment` or, for staff, `support_admin_read_attachment`. The tools return PNG, JPEG, GIF and WebP images up to 4 MiB, or a selected page of a PDF up to 25 MiB as an image. PDF previews use Poppler's `pdftocairo`, included in the hosted container. Install Poppler when running the server locally if you need PDF previews.
   - To upload, pass the original bytes in `support_admin_reply.attachments` as entries with `file_name` and `content_base64`. The tool takes up to five PDFs or images, 8 MiB total before encoding. Preview the reply and file names before sending. The files are saved to the ticket. The client must be able to supply the actual bytes to the tool.
 - `list_expenses`: read-only expense review
-- `get_expense`: load a single expense
-- `upload_expense_attachment`: upload a receipt or invoice and return a file id
-- `create_expense`: create an expense
+- `get_expense`: load a single expense and its attached files
+- `upload_expense_attachment`: upload a receipt image (PNG, JPEG, WebP, HEIC, GIF) or PDF (from `receipt_file` on hosts that support `openai/fileParams`, or `filename` + `content_base64`) and return a `file_id`
+- `start_expense_attachment_upload`, `append_expense_attachment_upload_chunk`, `finish_expense_attachment_upload`: chunked base64 upload for large client-local receipt PDFs or images
+- `create_expense`: create an expense (status defaults to `submitted`; pass receipt payment date in `due_date` or `payment_date` and uploaded receipts in `attachment_file_ids`)
 - `update_expense`: update an expense
 - `delete_expense`: delete an expense
+- ChatGPT Flow expense tools (when `SANKA_MCP_FLOW_APP_ENABLED=1`, exposed on `/chatgpt` with workspace pinning and SHA-256 `review_token` confirmation): `upload_flow_expense_receipt`, `preview_flow_expense`, `submit_flow_expense`, `get_flow_expense`, `list_flow_expenses`
 - `list_properties`: inspect object property definitions
 - `get_property`: load a single property definition
 - `create_property`: create a custom property

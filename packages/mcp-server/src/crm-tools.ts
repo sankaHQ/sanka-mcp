@@ -1,5 +1,6 @@
 import { File } from 'node:buffer';
 import { updateResolvedClientAuthWorkspace } from './auth';
+import { OPENAI_RECEIPT_FILE_SCHEMA, resolveReceiptFileFromArgs } from './receipt-upload';
 import {
   BINARY_DOWNLOAD_INLINE_BASE64_LIMIT,
   readBinaryDownloadChunk,
@@ -1214,7 +1215,13 @@ const EXPENSE_MUTATION_INPUT_PROPERTIES = {
   },
   due_date: {
     type: 'string',
-    description: 'Optional due date in ISO format.',
+    description:
+      'Optional expense payment date / receipt date in ISO format (YYYY-MM-DD). Sanka stores the employee-paid receipt date on due_date (labeled Payment Date / 支払日).',
+  },
+  payment_date: {
+    type: 'string',
+    description:
+      'Optional alias for due_date: the receipt or payment date in ISO format (YYYY-MM-DD). Omit due_date or pass the same value.',
   },
   external_id: {
     type: 'string',
@@ -1222,11 +1229,12 @@ const EXPENSE_MUTATION_INPUT_PROPERTIES = {
   },
   reimburse_date: {
     type: 'string',
-    description: 'Optional reimbursement date in ISO format.',
+    description: 'Optional reimbursement date in ISO format (YYYY-MM-DD).',
   },
   status: {
     type: 'string',
-    description: 'Expense status.',
+    description:
+      'Expense status (defaults to "submitted" on creation; e.g. submitted, approved, reimbursed).',
   },
 };
 
@@ -2027,6 +2035,26 @@ const INCENTIVE_NOTICE_INPUT_SCHEMA = {
     },
   },
   required: ['period_from'],
+};
+
+const EXPENSE_ATTACHMENT_UPLOAD_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    receipt_file: OPENAI_RECEIPT_FILE_SCHEMA,
+    filename: {
+      type: 'string',
+      description: 'Attachment filename to preserve in Sanka.',
+    },
+    content_base64: {
+      type: 'string',
+      description:
+        'Base64-encoded original receipt image (PNG, JPEG, WebP, HEIC, GIF) or PDF content. Data URLs are also accepted. For normal receipts or invoices, keep the original file bytes; do not shrink, rasterize, or replace the document with extracted text just because it is a few hundred KB. If the client-local file may be truncated or unreliable as one tool argument, use the chunked upload tools instead.',
+    },
+    mime_type: {
+      type: 'string',
+      description: 'Optional MIME type override.',
+    },
+  },
 };
 
 const EXPENSE_UPLOAD_INPUT_SCHEMA = {
@@ -11938,7 +11966,9 @@ const buildExpenseRetrieveParams = (args: Record<string, unknown> | undefined) =
   };
 };
 
-const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => {
+const buildExpenseMutationBody = (
+  args: Record<string, unknown> | undefined,
+): { body?: Record<string, unknown>; error?: string } => {
   const body: Record<string, unknown> = {};
 
   if (typeof args?.['amount'] === 'number' && Number.isFinite(args['amount'])) {
@@ -11949,6 +11979,18 @@ const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => 
     body['base_currency'] = args['base_currency'];
   }
 
+  const dueDate = readString(args?.['due_date']);
+  const paymentDate = readString(args?.['payment_date']);
+  if (dueDate && paymentDate && dueDate !== paymentDate) {
+    return {
+      error: '`due_date` and `payment_date` refer to the same Payment Date field and must not conflict.',
+    };
+  }
+  const effectivePaymentDate = dueDate ?? paymentDate;
+  if (effectivePaymentDate) {
+    body['due_date'] = effectivePaymentDate;
+  }
+
   for (const key of [
     'company_external_id',
     'company_id',
@@ -11956,7 +11998,6 @@ const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => 
     'contact_id',
     'currency',
     'description',
-    'due_date',
     'external_id',
     'reimburse_date',
     'status',
@@ -11974,7 +12015,7 @@ const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => 
     };
   }
 
-  return body;
+  return { body };
 };
 
 const buildPagedWorkspaceParams = (args: Record<string, unknown> | undefined, defaultLimit = 10) => {
@@ -19061,8 +19102,8 @@ export const crmUploadExpenseAttachmentTool: McpTool = {
     name: 'upload_expense_attachment',
     title: 'Upload expense attachment',
     description:
-      'Upload an expense attachment to Sanka from an already available base64 payload. Prefer this direct upload for ordinary receipt/invoice PDFs when the client can pass content_base64 reliably. For client-local PDFs or payloads that are too large or unreliable to pass as one content_base64 string, use start_expense_attachment_upload, append_expense_attachment_upload_chunk until done, then finish_expense_attachment_upload. Use the returned file_id in create_expense or update_expense. Ordinary receipt and invoice PDFs should be uploaded as-is; do not compress or substitute extracted text unless the original upload actually fails.',
-    inputSchema: EXPENSE_UPLOAD_INPUT_SCHEMA,
+      'Upload an expense receipt image (PNG, JPEG, WebP, HEIC, GIF) or PDF attachment to Sanka from a ChatGPT-attached receipt_file or an already available base64 payload. Prefer this direct upload for ordinary receipt/invoice PDFs and receipt images when the client can pass receipt_file or content_base64 reliably. For client-local PDFs or payloads that are too large or unreliable to pass as one content_base64 string, use start_expense_attachment_upload, append_expense_attachment_upload_chunk until done, then finish_expense_attachment_upload. Use the returned file_id in create_expense or update_expense. Ordinary receipt images and invoice PDFs should be uploaded as-is; do not compress or substitute extracted text unless the original upload actually fails.',
+    inputSchema: EXPENSE_ATTACHMENT_UPLOAD_INPUT_SCHEMA,
     outputSchema: EXPENSE_UPLOAD_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
@@ -19070,6 +19111,9 @@ export const crmUploadExpenseAttachmentTool: McpTool = {
       readOnlyHint: false,
       destructiveHint: false,
       openWorldHint: false,
+    },
+    _meta: {
+      'openai/fileParams': ['receipt_file'],
     },
   },
   handler: async ({ reqContext, args }) => {
@@ -19081,11 +19125,28 @@ export const crmUploadExpenseAttachmentTool: McpTool = {
       return authError;
     }
 
-    return uploadAttachmentFileFromArgs({
-      args,
-      entityName: 'expense',
-      uploadAttachment: (file) => reqContext.client.public.expenses.uploadAttachment({ file }, undefined),
-    });
+    const resolved = await resolveReceiptFileFromArgs(args);
+    if (!resolved.ok) {
+      return asErrorResult(resolved.error);
+    }
+
+    const response = (await reqContext.client.public.expenses.uploadAttachment(
+      { file: resolved.file },
+      undefined,
+    )) as unknown as {
+      filename?: string | null;
+      [key: string]: unknown;
+    };
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Uploaded expense attachment ${response.filename || resolved.filename}.`,
+        },
+      ],
+      structuredContent: response as Record<string, unknown>,
+    };
   },
 };
 
@@ -19106,7 +19167,7 @@ export const crmCreateExpenseTool: McpTool = {
     name: 'create_expense',
     title: 'Create expense',
     description:
-      'Create an expense in Sanka. Preserve the source amount and currency. Set `base_currency` only when the user or source provides an authoritative workspace-base amount; it overrides automatic conversion without changing the source values. Attachments are optional when the user did not provide or require one. When a receipt or invoice is provided or required, upload the original file first: use upload_expense_attachment for already available base64 payloads, or start_expense_attachment_upload plus append_expense_attachment_upload_chunk until done and finish_expense_attachment_upload for client-local PDFs or unreliable large payloads. Attach uploaded file ids with `attachment_file_ids` in the same create call. Do not silently drop a provided or required attachment unless upload failed or the user explicitly approved skipping it. Read the created expense back with get_expense when base currency or attachment confirmation matters.',
+      'Create an expense in Sanka (status defaults to "submitted"). Pass the receipt payment date in `due_date` (or its `payment_date` alias; labeled Payment Date / 支払日 in Sanka). Preserve the source amount and currency. Set `base_currency` only when the user or source provides an authoritative workspace-base amount; it overrides automatic conversion without changing the source values. Attachments are optional when the user did not provide or require one. When a receipt image (PNG, JPEG, WebP, HEIC) or invoice PDF is provided or required, upload the original file first: use upload_expense_attachment for attached receipt_file or already available base64 payloads, or start_expense_attachment_upload plus append_expense_attachment_upload_chunk until done and finish_expense_attachment_upload for client-local PDFs or unreliable large payloads. Attach uploaded file ids with `attachment_file_ids` in the same create call. Do not silently drop a provided or required attachment unless upload failed or the user explicitly approved skipping it. Read the created expense back with get_expense when base currency or attachment confirmation matters.',
     inputSchema: EXPENSE_CREATE_INPUT_SCHEMA,
     outputSchema: EXPENSE_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -19126,8 +19187,13 @@ export const crmCreateExpenseTool: McpTool = {
       return authError;
     }
 
+    const built = buildExpenseMutationBody(args);
+    if (!built.body) {
+      return asErrorResult(built.error ?? 'Invalid expense arguments.');
+    }
+
     const response = (await reqContext.client.public.expenses.create(
-      buildExpenseMutationBody(args),
+      built.body,
       undefined,
     )) as unknown as Record<string, unknown>;
     const attachmentFileIDs = readStringArray(args?.['attachment_file_ids']);
@@ -19190,9 +19256,14 @@ export const crmUpdateExpenseTool: McpTool = {
       return asErrorResult('`expense_id` is required.');
     }
 
+    const built = buildExpenseMutationBody(args);
+    if (!built.body) {
+      return asErrorResult(built.error ?? 'Invalid expense arguments.');
+    }
+
     const response = (await reqContext.client.public.expenses.update(
       expenseID,
-      buildExpenseMutationBody(args),
+      built.body,
       undefined,
     )) as unknown as Record<string, unknown>;
     const attachmentFileIDs = readStringArray(args?.['attachment_file_ids']);

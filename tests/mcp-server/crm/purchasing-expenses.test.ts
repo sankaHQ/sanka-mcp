@@ -290,6 +290,32 @@ const v2Requests: V2RequestCase[] = [
     ],
   },
   {
+    name: 'creates an expense mapping payment_date alias to due_date',
+    tool: crmCreateExpenseTool,
+    args: {
+      description: 'Airport taxi',
+      amount: 4200,
+      currency: 'JPY',
+      payment_date: '2026-12-10',
+      status: 'submitted',
+    },
+    expectedRequests: [
+      {
+        method: 'POST',
+        url: 'http://localhost:5000/api/v2/expenses',
+        body: {
+          properties: {
+            amount: 4200,
+            currency: 'JPY',
+            description: 'Airport taxi',
+            due_date: '2026-12-10',
+            status: 'submitted',
+          },
+        },
+      },
+    ],
+  },
+  {
     name: 'updates an expense',
     tool: crmUpdateExpenseTool,
     args: {
@@ -827,6 +853,26 @@ describe('CRM purchasing and expense tools', () => {
       },
     });
     expect((result.structuredContent as any).attachment_verification).not.toHaveProperty('ok');
+  });
+
+  it('rejects conflicting due_date and payment_date without calling the API', async () => {
+    const create = jest.fn();
+    const result = await crmCreateExpenseTool.handler({
+      reqContext: {
+        client: { public: { expenses: { create } } } as any,
+        auth: oauthContext(),
+        toolProfile: 'full',
+      },
+      args: {
+        description: 'Hotel',
+        amount: 100,
+        currency: 'USD',
+        due_date: '2026-12-10',
+        payment_date: '2026-12-11',
+      },
+    });
+    expect(result.isError).toBe(true);
+    expect(create).not.toHaveBeenCalled();
   });
 
   describeV2Requests(v2Requests);

@@ -1359,6 +1359,33 @@ const buildGuidance = (
     };
   }
 
+  if (
+    includesAny(combined, ['expense', 'receipt', 'reimburse', '経費', '領収書', 'レシート', '精算']) &&
+    !includesAny(combined, ['blueprint', 'app builder', 'watchtower', 'disbursement', 'quickbooks', 'bill'])
+  ) {
+    return {
+      capability_version: CAPABILITY_GUIDANCE_VERSION,
+      intent_family: 'expense_filing',
+      supported: true,
+      recommended_tools: [
+        'upload_expense_attachment',
+        'start_expense_attachment_upload',
+        'append_expense_attachment_upload_chunk',
+        'finish_expense_attachment_upload',
+        'create_expense',
+        'get_expense',
+        'list_expenses',
+        'update_expense',
+      ],
+      route:
+        'For receipt-to-expense filing, extract description (merchant and purpose), amount, 3-letter currency, and receipt payment date (pass as due_date or its payment_date alias; Sanka stores the employee-paid receipt date on due_date / Payment Date / 支払日, and status defaults to "submitted"). Upload the original receipt image (PNG, JPEG, WebP, HEIC, GIF) or PDF first via upload_expense_attachment (using receipt_file when the host provides an attached file, local_file_path in local Sanka plugin clients, or content_base64) or the chunked start/append/finish_expense_attachment_upload tools for oversized payloads. Then call create_expense with attachment_file_ids: [file_id], and call get_expense when base-currency or attachment readback confirmation matters. On the ChatGPT native connector (/chatgpt), use upload_flow_expense_receipt, preview_flow_expense, submit_flow_expense (only after user confirmation), get_flow_expense, and list_flow_expenses.',
+      mutation_policy:
+        'Preserve the original receipt bytes and source amount/currency. Set base_currency only when the user or source provides an authoritative workspace-base amount. Never silently drop a user-provided receipt unless the upload failed and the user explicitly approved filing without it.',
+      fallback_when_missing:
+        'If these tools are not visible in this client session, ask the user to update or reconnect the Sanka plugin or start a fresh MCP session.',
+    };
+  }
+
   return {
     capability_version: CAPABILITY_GUIDANCE_VERSION,
     intent_family: 'general_sanka_capability',

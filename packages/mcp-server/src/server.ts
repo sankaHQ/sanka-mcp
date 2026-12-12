@@ -412,6 +412,7 @@ import { validateToolArguments } from './tool-argument-validator';
 import { buildToolErrorResult, normalizeToolCallResult } from './tool-result-normalizer';
 import { enrichRecordUrlsForToolResult } from './record-url-enrichment';
 import { flowInvoiceTools } from './flow-invoice-tools';
+import { FLOW_EXPENSE_TOOL_NAMES, flowExpenseTools } from './flow-expense-tools';
 import { flowOrderSearchTool } from './flow-order-search';
 import { flowWorkspaceOrigin } from './flow-workspace-config';
 import { sankaBotIcons } from './bot-icon';
@@ -809,6 +810,7 @@ export async function initMcpServer(params: {
           'preview_flow_invoice',
           'start_flow_invoice',
           'get_flow_invoice_attempt',
+          ...FLOW_EXPENSE_TOOL_NAMES,
           'get_workflow_run',
         ].includes(tool.name),
       )
@@ -1009,7 +1011,13 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
   const includedTools = [];
 
   if (isFlowAppEnabled())
-    includedTools.push(flowWorkspaceTool, flowInvoiceTool, flowOrderSearchTool, ...flowInvoiceTools);
+    includedTools.push(
+      flowWorkspaceTool,
+      flowInvoiceTool,
+      flowOrderSearchTool,
+      ...flowInvoiceTools,
+      ...flowExpenseTools,
+    );
   if (flowWorkspaceOrigin()) includedTools.push(flowWorkspaceSessionTool);
 
   const includeGenericTools = _profile === 'full';
