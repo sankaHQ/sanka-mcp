@@ -120,10 +120,19 @@ describe('ChatGPT connector transport', () => {
         'preview_flow_invoice',
         'start_flow_invoice',
         'get_flow_invoice_attempt',
+        'upload_flow_expense_receipt',
+        'preview_flow_expense',
+        'submit_flow_expense',
+        'get_flow_expense',
+        'list_flow_expenses',
         'get_workflow_run',
       ]).toContain(tool.name);
       expect(tool.securitySchemes).toEqual([{ type: 'oauth2', scopes: ['mcp:access'] }]);
     }
+    const receiptUploadTool = tools.find(
+      (tool: { name: string }) => tool.name === 'upload_flow_expense_receipt',
+    );
+    expect(receiptUploadTool?._meta).toMatchObject({ 'openai/fileParams': ['receipt_file'] });
     expect(exchanges).toEqual([
       { access_token: 'sccat_test-credential', resource: 'https://mcp.example.test/chatgpt' },
     ]);

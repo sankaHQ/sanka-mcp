@@ -18,9 +18,11 @@ Set the existing token-exchange shared secret and optional internal authorizatio
 server URL. The API must have matching configuration and migrations first.
 
 The native endpoint permits `open_flow_workspace`, `search_flow_orders`, `preview_flow_invoice`,
-`start_flow_invoice`, `get_flow_invoice_attempt`, `get_flow_invoice`, and
+`start_flow_invoice`, `get_flow_invoice_attempt`, `get_flow_invoice`,
+`upload_flow_expense_receipt`, `preview_flow_expense`, `submit_flow_expense`,
+`get_flow_expense`, `list_flow_expenses`, and
 `get_workflow_run`. It exchanges/revalidates credentials on every request and
-cannot switch workspaces. `/mcp` retains Connect Sanka session behavior and still
+cannot switch workspaces. `/mcp` retains standard MCP OAuth behavior and still
 rejects direct bearer/API-key headers. Local plugin manifests stay on `/mcp`.
 
 `open_flow_workspace` accepts an optional workspace-relative `page` and exposes
@@ -80,6 +82,39 @@ It detects changes to the reviewed order; the separate host-managed OAuth token
 authenticates every request. Host write approvals remain enabled. If the host
 blocks a confirmed write, stop and read the attempt state; do not reroute or retry
 the mutation. A successful panel write does not prove conversational acceptance.
+
+## Receipt-to-expense filing
+
+The native `/chatgpt` connector also exposes receipt-to-expense tools gated by
+`SANKA_MCP_FLOW_APP_ENABLED=1` and the existing `mcp:access` scope (no extra OAuth
+scope or workspace switch capability is added):
+
+- `upload_flow_expense_receipt`: declares `_meta["openai/fileParams"] = ["receipt_file"]`
+  so ChatGPT passes a user-attached receipt image (PNG, JPEG, WebP, GIF, HEIC, HEIF, AVIF)
+  or PDF directly via its temporary signed `download_url`. The server enforces HTTPS on
+  allowlisted ChatGPT file hosts (`*.oaiusercontent.com`, `*.chatgpt.com`, `*.openai.com`,
+  `*.blob.core.windows.net`), public-unicast DNS resolution, at most 2 validated redirects,
+  a 9 MiB byte ceiling, and magic-byte content checks before uploading to
+  `POST /api/v2/expenses/files`. Direct `filename` + `content_base64` input is also
+  accepted as a fallback. Requires `expected_workspace_id` and creates no expense record.
+- `preview_flow_expense`: validates `expected_workspace_id` against the live session
+  without writing, normalizes description, amount, currency, optional `payment_date`
+  (stored on Sanka `due_date`, labeled Payment Date / 支払日), optional `reimburse_date`,
+  optional `base_currency`, status (defaults to `submitted`), and `attachment_file_ids`,
+  and returns a 64-hex SHA-256 `review_token` covering every field, `expected_workspace_id`,
+  and `language`.
+- `submit_flow_expense`: requires `expected_workspace_id`, the exact `review_token`, and
+  the exact reviewed fields. Any change to workspace, language, or expense fields rejects
+  the write before calling `POST /api/v2/expenses`. Writes never retry automatically
+  (`maxRetries: 0`). After creation, it reads back the saved expense and attached files
+  with the same pinned workspace headers; readback failures stay `saved_readback: "unverified"`
+  with the created `expense_id` and never retry the write.
+- `get_flow_expense` and `list_flow_expenses`: workspace-pinned read-only inspection for
+  saved-expense verification and timeout recovery before ever submitting again.
+
+After deploying MCP with the new expense tools, refresh the ChatGPT connector's tools and
+start a new conversation so ChatGPT loads the updated tool schemas and `openai/fileParams`
+metadata.
 
 ## Full workspace view
 
