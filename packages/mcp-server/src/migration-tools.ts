@@ -21,6 +21,7 @@ const pagination = {
   limit: { type: 'integer', minimum: 1, maximum: 100 },
 };
 const ajv = new Ajv({ allErrors: true });
+const proposalField = (proposal: Record<string, unknown> | null) => (proposal ? { proposal } : {});
 
 type MigrationToolDefinition = {
   name: string;
@@ -30,8 +31,40 @@ type MigrationToolDefinition = {
   parameters?: Record<string, object>;
   method?: 'GET' | 'POST' | 'PUT';
   required?: string[];
+  bodyConfirm?: boolean;
+  idempotencyHeader?: boolean;
+  destructive?: boolean;
   executionAction?: 'apply' | 'pause' | 'resume' | 'cancel' | 'verify' | 'review' | 'repair';
 };
+
+/**
+ * The reviewed plan as Sanka Bot's one proposal object (sanka-api
+ * docs/specs/bot-runtime/README.md §4): one change, applying this migration, whose dry run is the
+ * plan and whose hash is `plan_hash`. Confirmation stays `confirm=true` with that exact hash; the
+ * API revalidates it. Added beside the existing fields, never instead of them.
+ */
+export function migrationPlanProposal(
+  workspace: string,
+  migrationId: unknown,
+  planHash: unknown,
+  status: 'pending' | 'approved' = 'pending',
+): Record<string, unknown> | null {
+  if (typeof planHash !== 'string' || !planHash || typeof migrationId !== 'string') return null;
+  return {
+    id: planHash,
+    workspace_id: workspace,
+    kind: 'mcp',
+    policy: 'card',
+    changes: [
+      {
+        operation: 'migration.apply',
+        inputs: { migration_id: migrationId },
+        dry_run_sha256: planHash,
+      },
+    ],
+    status,
+  };
+}
 
 export function migrationTool(definition: MigrationToolDefinition): McpTool {
   const method = definition.method ?? 'GET';
@@ -61,7 +94,8 @@ export function migrationTool(definition: MigrationToolDefinition): McpTool {
       annotations: {
         readOnlyHint: readOnly,
         destructiveHint: Boolean(
-          method === 'PUT' ||
+          definition.destructive ||
+            method === 'PUT' ||
             (definition.executionAction &&
               ['apply', 'resume', 'cancel', 'repair'].includes(definition.executionAction)),
         ),
@@ -106,13 +140,19 @@ export function migrationTool(definition: MigrationToolDefinition): McpTool {
                 : {
                     body: Object.fromEntries(
                       Object.entries(query).filter(
-                        ([key]) => !['workspace_id', 'confirm', 'idempotency_key'].includes(key),
+                        ([key]) =>
+                          ![
+                            'workspace_id',
+                            'idempotency_key',
+                            ...(definition.bodyConfirm ? [] : ['confirm']),
+                          ].includes(key),
                       ),
                     ),
                   }),
                 ...((
-                  definition.executionAction &&
-                  ['apply', 'verify', 'review', 'repair'].includes(definition.executionAction) &&
+                  (definition.idempotencyHeader ||
+                    (definition.executionAction &&
+                      ['apply', 'verify', 'review', 'repair'].includes(definition.executionAction))) &&
                   values['idempotency_key']
                 ) ?
                   { headers: { 'Idempotency-Key': values['idempotency_key'] as string } }
@@ -176,13 +216,31 @@ export function migrationTool(definition: MigrationToolDefinition): McpTool {
               status: status ?? 'unknown',
               plan_hash: migration['plan_hash'] ?? null,
               ...(values['plan_hash'] ? { requested_plan_hash: values['plan_hash'] } : {}),
+              ...proposalField(
+                definition.executionAction === 'apply' || definition.executionAction === 'resume' ?
+                  migrationPlanProposal(workspace, values['migration_id'], values['plan_hash'], 'approved')
+                : null,
+              ),
               next_tool: 'get_migration',
             },
           };
         }
+        const plan = payload['data'];
         return {
           content: [{ type: 'text', text: JSON.stringify(payload) }],
-          structuredContent: { ...payload, workspace_id: workspace },
+          structuredContent: {
+            ...payload,
+            workspace_id: workspace,
+            ...proposalField(
+              definition.name === 'get_migration_plan' && plan && typeof plan === 'object' ?
+                migrationPlanProposal(
+                  workspace,
+                  values['migration_id'],
+                  (plan as Record<string, unknown>)['plan_hash'],
+                )
+              : null,
+            ),
+          },
         };
       } catch (error) {
         const result = buildToolErrorResult(error);
@@ -214,7 +272,8 @@ export const migrationReadTools: McpTool[] = [
     name: 'list_migration_connections',
     title: 'List migration connections',
     path: '/connections',
-    description: 'List configured migration source and destination connections.',
+    description:
+      'List configured source and destination Systems, including Google Workspace service-account and Microsoft 365 application credentials. Secrets stay in authenticated Sanka setup; never request them in chat.',
     parameters: pagination,
   },
   {
@@ -446,7 +505,7 @@ export const verifyMigrationTool = migrationTool({
   executionAction: 'verify',
   required: ['confirm'],
   description:
-    'Reconcile a completed migration and persist its verification report after explicit user authorization. Requires confirm=true, workspace_id and migration_id. Uses durable transfer evidence and optional destination count readback according to the existing migration configuration; does not write destination records or roll them back. Inspect returned ok, status, per-route results and individual checks: not_run does not mean passed. The current API does not perform field sampling. No plan_hash or body is accepted by this endpoint. An optional stable idempotency_key is supported; reuse it for identical retries. Automatic POST retries are disabled. If the response is uncertain, inspect get_migration_verification and get_migration before resubmitting.',
+    'Reconcile a completed migration and persist its verification report after explicit user authorization. Requires confirm=true, workspace_id and migration_id. Google Workspace to Microsoft 365 native copies recheck the reviewed source, every selected target record and Graph-observable access without destination writes; unsupported fidelity or changed scope blocks verification. Other pairs use durable evidence and optional destination counts and do not perform field sampling. Inspect ok, status, each route and check: not_run never means passed. Verification is scoped to the reviewed copy, not full tenant or live-meeting parity. No plan_hash or body is accepted. Reuse a stable idempotency_key for identical retries. Automatic POST retries are disabled; inspect get_migration_verification after uncertain responses.',
   parameters: {
     migration_id: resourceId,
     confirm: confirmation,
@@ -469,7 +528,7 @@ export const migrationReviewTools = [
     },
     required: ['plan_hash', 'idempotency_key', 'confirm'],
     description:
-      'Retry failed records/relationships through the existing execution journal without changing the reviewed plan. Requires explicit authorization for destination writes and the server-metered repair charge (currently 300 Sanka Credits on completed repair), exact reviewed plan hash and stable idempotency key. Failed verification must identify repairable records. This is not a structural mapping edit or automatic recovery.',
+      'Retry failed records/relationships through the existing execution journal without changing the reviewed plan. Requires explicit authorization for destination writes (a repair has no fee of its own; re-applied records follow the normal per-route rate), exact reviewed plan hash and stable idempotency key. Failed verification must identify repairable records. This is not a structural mapping edit or automatic recovery.',
   }),
   migrationTool({
     name: 'review_migration',
@@ -480,7 +539,7 @@ export const migrationReviewTools = [
     parameters: { migration_id: resourceId, idempotency_key: idempotencyKey, confirm: confirmation },
     required: ['idempotency_key', 'confirm'],
     description:
-      'Read destination evidence and request the server signed attestation after explicit authorization for the review charge (currently 250 Sanka Credits). This records an evidence-bound service review, not independent human approval, and does not repair destination records. Preserve failed/not_run checks and the full signature payload; do not claim cryptographic validation merely from receipt.',
+      'Read destination evidence and request the server signed attestation after explicit authorization (a review has no fee of its own). This records an evidence-bound service review, not independent human approval, and does not repair destination records. Preserve failed/not_run checks and the full signature payload; do not claim cryptographic validation merely from receipt.',
   }),
   migrationTool({
     name: 'get_migration_review',

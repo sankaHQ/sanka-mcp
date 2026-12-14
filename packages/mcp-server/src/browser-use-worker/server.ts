@@ -4,6 +4,7 @@ import express from 'express';
 import { expressErrorLogger, expressRequestLogger } from '../http-logging';
 import { getOptionalLogger, serializeError } from '../logger';
 import { runHubSpotAvatarWorkflow } from './hubspot-avatar';
+import { runPublicReadPageWorkflow } from './public-read-page';
 import {
   BrowserDriverClient,
   BrowserUseDriver,
@@ -18,7 +19,7 @@ type CreateBrowserUseWorkerAppOptions = {
   driver: BrowserDriverClient;
 };
 
-const SUPPORTED_WORKFLOWS: BrowserUseWorkflow[] = ['demo.hubspot.company_avatar'];
+export const SUPPORTED_WORKFLOWS: BrowserUseWorkflow[] = ['demo.hubspot.company_avatar', 'public.read_page'];
 const SUPPORTED_DRIVERS: BrowserUseDriver[] = ['agent_browser'];
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 120000;
@@ -193,6 +194,10 @@ export const runBrowserUseWorkerPayload = async ({
     });
   }
 
+  if (workflow === 'public.read_page') {
+    return runPublicReadPageWorkflow({ config, driver, payload, runId });
+  }
+
   if (workflow === 'demo.hubspot.company_avatar') {
     return runHubSpotAvatarWorkflow({
       config,
@@ -228,7 +233,7 @@ export const createBrowserUseWorkerApp = ({
   const resolvedConfig = config ?? buildBrowserUseWorkerConfig();
   const app = express();
 
-  app.use(express.json({ limit: '25mb' }));
+  app.use(express.json({ limit: '25mb', inflate: false }));
   app.use(expressRequestLogger());
 
   app.get('/health', (_req: express.Request, res: express.Response) => {
@@ -243,6 +248,13 @@ export const createBrowserUseWorkerApp = ({
   });
 
   app.post('/run', async (req: express.Request, res: express.Response) => {
+    if (!resolvedConfig.workerToken) {
+      res.status(503).json({
+        error: 'worker_not_configured',
+        message: 'Configure a browser worker bearer token before running workflows.',
+      });
+      return;
+    }
     if (resolvedConfig.workerToken) {
       const token = bearerToken(req);
       if (!token || !timingSafeEqualString(token, resolvedConfig.workerToken)) {

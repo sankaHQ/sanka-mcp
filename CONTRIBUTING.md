@@ -42,11 +42,25 @@ $ pnpm tsn -T examples/<your-example>.ts
 
 The main production artifact is the hosted MCP endpoint at `https://mcp.sanka.com/mcp`, not an SDK package published from this repo.
 
+Production deployment uses `.github/workflows/deploy.yml` with an expected main SHA.
+Its build runs through `scripts/ci/remote_build.py`, copied from the workspace's
+`scripts/shared/remote_build.py`. Keep that copy in sync with the maintained helper;
+its behavior tests live in the workspace's `scripts/tests/test_remote_build.py`.
+The guard coordinates builds on one host and does not provide a lock across GitHub runners or developer machines.
+
 ## Running tests
 
 ```sh
 $ pnpm run test
 ```
+
+## Writing tests
+
+- Test each behaviour once, at the boundary that owns it. Do not add a second test for the same behaviour at another layer.
+- Tool tests call the tool through the real SDK client with a fake `fetch` and assert the outgoing HTTP request (method, URL, body) and the result, as in `tests/mcp-server/mutation-passthrough-v2.test.ts`. Do not mock SDK methods to assert what the tool passed them.
+- Keep a focused test for guards (confirmation, validation, auth, workspace scoping) and for output the tool computes; plain forwarding is one request row.
+- Do not pin tool metadata such as `securitySchemes`, `httpPath`, descriptions or schema fields unless the value is a public contract clients depend on; assert invariants over all tools instead of listing literals.
+- Do not read source, config or workflow files as text in tests (`fly.toml`, `.github/`, `src/`); test the behaviour they produce.
 
 ## Linting and formatting
 
@@ -58,6 +72,12 @@ To lint:
 ```sh
 $ pnpm lint
 ```
+
+`pnpm lint` also runs the naming guard (`scripts/naming-guard.ts`). Ferry is now Sanka, so new
+code names things `migration`; the guard fails on new ferry-named declarations or files. Published
+MCP tool names and API paths are strings and keep their names. The per-file counts in
+`scripts/naming-guard.baseline.json` only go down: after a rename, run
+`pnpm lint:naming --update-baseline`.
 
 To format and fix all lint issues automatically:
 

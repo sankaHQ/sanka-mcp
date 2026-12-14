@@ -65,21 +65,6 @@ describe('browser_use MCP tool', () => {
     expect(toolNames).toContain('browser_use');
   });
 
-  it('returns a reauth challenge when called without authentication', async () => {
-    const result = await browserUseTool.handler({
-      reqContext: {
-        client: {} as any,
-        auth: oauthContext({ authMode: 'none', scopes: [] }),
-        toolProfile: 'full',
-      },
-      args: hubSpotAvatarArgs(),
-    });
-
-    expect(result.isError).toBe(true);
-    expect(result._meta?.['mcp/www_authenticate']).toBeUndefined();
-    expect(result.structuredContent?.['reconnect_mode']).toBe('connect_sanka');
-  });
-
   it('returns a dry-run plan when the browser worker is not configured', async () => {
     const result = await browserUseTool.handler({
       reqContext: {
@@ -157,6 +142,22 @@ describe('browser_use MCP tool', () => {
       type: 'text',
       text: expect.stringContaining('https://app.hubspot.com'),
     });
+  });
+
+  it.each([true, false])('blocks hosted shared-profile dispatch (dry_run=%s)', async (dryRun) => {
+    process.env['SANKA_BROWSER_USE_WORKER_URL'] = 'https://browser-worker.internal/run';
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 'completed' }), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const result = await browserUseTool.handler({
+      reqContext: { client: {} as any, auth: oauthContext(), toolProfile: 'hosted' },
+      args: hubSpotAvatarArgs({ dry_run: dryRun, confirm: true, workspace_id: 'other-workspace' }),
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining('local') });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('dispatches validated workflow payloads to the configured browser worker', async () => {

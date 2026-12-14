@@ -24,6 +24,10 @@ type V2ObjectRecordList = {
   total?: number;
 };
 
+type V2DealLineItemListData = {
+  items?: Array<PublicLineItem>;
+};
+
 type V2LifecycleData = {
   id?: string | null;
   record_id?: string | null;
@@ -107,18 +111,42 @@ const compactLocalMutationProperties = (body: Record<string, unknown>): Record<s
   return compactProperties(properties);
 };
 
+// Property names the public deals route documents for customer references
+// (x-sanka-counterparty-write-compatibility); it writes them as associations.
+const PUBLIC_DEAL_PROPERTY_NAMES: Record<string, string> = {
+  companyExternalId: 'company_external_id',
+  companyId: 'company_id',
+  contactExternalId: 'contact_external_id',
+  contactId: 'contact_id',
+  externalId: 'external_id',
+};
+
+const publicDealProperties = (body: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(compactLocalMutationProperties(body)).map(([key, value]) => [
+      PUBLIC_DEAL_PROPERTY_NAMES[key] ?? key,
+      value,
+    ]),
+  );
+
 export class Deals extends APIResource {
   /**
-   * Create Deal
+   * Create Deal. Sanka deals are written through the public deals route in `workspace_id`,
+   * which turns company and contact references into associations; other targets write to the
+   * connected CRM.
    */
   create(body: DealCreateParams, options?: RequestOptions): APIPromise<PublicCaseResponse> {
-    if (hasRemoteMutationTarget(body.target)) {
-      return unwrapV2DataPromise(this._client.v2Post<PublicCaseResponse>('/deals', { body, ...options }));
+    const { workspace_id, ...fields } = body;
+    if (hasRemoteMutationTarget(fields.target)) {
+      return unwrapV2DataPromise(
+        this._client.v2Post<PublicCaseResponse>('/deals', { body: fields, ...options }),
+      );
     }
-    const externalID = usableExternalID(body.externalId);
+    const externalID = usableExternalID(fields.externalId);
     return this._client
-      .v2Post<V2ObjectRecord>('/deals', {
-        body: { properties: compactLocalMutationProperties(body as unknown as Record<string, unknown>) },
+      .v2Post<V2ObjectRecord>('/public/deals', {
+        query: workspace_id != null ? { workspace_id } : undefined,
+        body: { properties: publicDealProperties(fields as unknown as Record<string, unknown>) },
         ...options,
       })
       ._thenUnwrap((envelope) => dealMutationResponseFromV2Record(envelope, externalID, 'created'));
@@ -148,10 +176,12 @@ export class Deals extends APIResource {
   }
 
   /**
-   * Update Deal
+   * Update Deal. Sanka deals are updated through the public deals route in `workspace_id`,
+   * which turns company and contact references into associations; other targets update the
+   * connected CRM.
    */
   update(caseID: string, params: DealUpdateParams, options?: RequestOptions): APIPromise<PublicCaseResponse> {
-    const { external_id, ...body } = params;
+    const { external_id, workspace_id, ...body } = params;
     if (hasRemoteMutationTarget(params.target)) {
       return unwrapV2DataPromise(
         this._client.v2Patch<PublicCaseResponse>(path`/deals/${caseID}`, {
@@ -162,9 +192,9 @@ export class Deals extends APIResource {
       );
     }
     return this._client
-      .v2Patch<V2ObjectRecord>(path`/deals/${caseID}`, {
-        query: { external_id },
-        body: { properties: compactLocalMutationProperties(body as unknown as Record<string, unknown>) },
+      .v2Put<V2ObjectRecord>(path`/public/deals/${caseID}`, {
+        query: { external_id, workspace_id },
+        body: { properties: publicDealProperties(body as unknown as Record<string, unknown>) },
         ...options,
       })
       ._thenUnwrap((envelope) => dealMutationResponseFromV2Record(envelope));
@@ -246,6 +276,17 @@ export class Deals extends APIResource {
   }
 
   /**
+   * List one deal's line items in display order. `line_item_id` is the numeric line id, and
+   * `custom_fields` maps line-item property ids to values. Rows with `row_type: 'section'` are
+   * section headings.
+   */
+  listLineItems(caseID: string, options?: RequestOptions): APIPromise<Array<PublicLineItem>> {
+    return this._client
+      .v2Get<V2DealLineItemListData>(path`/deals/${caseID}/line-items`, options)
+      ._thenUnwrap((envelope) => unwrapV2Data(envelope).items ?? []);
+  }
+
+  /**
    * List Deal Pipelines
    */
   listPipelines(
@@ -254,6 +295,39 @@ export class Deals extends APIResource {
   ): APIPromise<DealListPipelinesResponse> {
     void query;
     return unwrapV2DataPromise(this._client.v2Get<DealListPipelinesResponse>('/deals/pipelines', options));
+  }
+
+  /**
+   * Create Deal Pipeline
+   */
+  createPipeline(params: DealCreatePipelineParams, options?: RequestOptions): APIPromise<DealPipeline> {
+    const { workspace_id, ...body } = params;
+    return unwrapV2DataPromise(
+      this._client.v2Post<DealPipeline>('/public/deals/pipelines', {
+        query: workspace_id != null ? { workspace_id } : undefined,
+        body,
+        ...options,
+      }),
+    );
+  }
+
+  /**
+   * Update Deal Pipeline. `stages` is the complete ordered stage list; a stage is deleted only
+   * when it is listed in `removed_stages`.
+   */
+  updatePipeline(
+    pipelineID: string,
+    params: DealUpdatePipelineParams,
+    options?: RequestOptions,
+  ): APIPromise<DealPipeline> {
+    const { workspace_id, ...body } = params;
+    return unwrapV2DataPromise(
+      this._client.v2Patch<DealPipeline>(path`/public/deals/pipelines/${pipelineID}`, {
+        query: workspace_id != null ? { workspace_id } : undefined,
+        body,
+        ...options,
+      }),
+    );
   }
 }
 
@@ -290,7 +364,7 @@ export interface Case {
 }
 
 export interface PublicCaseRequest {
-  caseStatus?: string | null;
+  case_status?: string | null;
 
   channel_id?: string | null;
 
@@ -415,10 +489,137 @@ export namespace DealListPipelinesResponse {
   }
 }
 
+export interface DealPipeline {
+  id: string;
+
+  name: string;
+
+  internal_name: string;
+
+  is_default?: boolean;
+
+  order?: number;
+
+  stages?: Array<DealPipeline.Stage>;
+}
+
+export namespace DealPipeline {
+  export interface Stage {
+    id: string;
+
+    name: string;
+
+    internal_value: string;
+
+    score?: number;
+
+    order?: number;
+
+    is_default?: boolean;
+
+    is_hidden?: boolean;
+  }
+}
+
+export interface DealCreatePipelineParams {
+  /**
+   * Query param
+   */
+  workspace_id?: string | null;
+
+  /**
+   * Body param
+   */
+  name: string;
+
+  /**
+   * Body param: make this the workspace's default Deal pipeline
+   */
+  is_default?: boolean;
+
+  /**
+   * Body param: ordered stages; the standard default stages are created when omitted
+   */
+  stages?: Array<DealCreatePipelineParams.Stage>;
+}
+
+export namespace DealCreatePipelineParams {
+  export interface Stage {
+    name: string;
+
+    internal_value?: string | null;
+
+    score?: number;
+
+    is_default?: boolean;
+
+    is_hidden?: boolean;
+  }
+}
+
+export interface DealUpdatePipelineParams {
+  /**
+   * Query param
+   */
+  workspace_id?: string | null;
+
+  /**
+   * Body param
+   */
+  name?: string | null;
+
+  /**
+   * Body param: make this the workspace's default Deal pipeline
+   */
+  is_default?: boolean | null;
+
+  /**
+   * Body param: complete ordered stage list, existing stages by id and new stages without one
+   */
+  stages?: Array<DealUpdatePipelineParams.Stage> | null;
+
+  /**
+   * Body param: stages to delete; Deals in a used stage move to its replacement_stage_id
+   */
+  removed_stages?: Array<DealUpdatePipelineParams.RemovedStage>;
+}
+
+export namespace DealUpdatePipelineParams {
+  export interface Stage {
+    id?: string | null;
+
+    name?: string | null;
+
+    internal_value?: string | null;
+
+    score?: number | null;
+
+    is_default?: boolean | null;
+
+    is_hidden?: boolean | null;
+  }
+
+  export interface RemovedStage {
+    id: string;
+
+    replacement_stage_id?: string | null;
+  }
+}
+
 export interface DealCreateParams {
-  caseStatus?: string | null;
+  /**
+   * Query param: workspace of a Sanka deal write
+   */
+  workspace_id?: string | null;
+
+  case_status?: string | null;
 
   channel_id?: string | null;
+
+  /**
+   * Close date (YYYY-MM-DD); null clears a Sanka deal's close date
+   */
+  closed_at?: string | null;
 
   companyExternalId?: string | null;
 
@@ -480,6 +681,11 @@ export interface DealUpdateParams {
   external_id?: string | null;
 
   /**
+   * Query param: workspace of a Sanka deal write
+   */
+  workspace_id?: string | null;
+
+  /**
    * Body param
    */
   channel_id?: string | null;
@@ -487,7 +693,12 @@ export interface DealUpdateParams {
   /**
    * Body param
    */
-  caseStatus?: string | null;
+  case_status?: string | null;
+
+  /**
+   * Body param: close date (YYYY-MM-DD); null clears a Sanka deal's close date
+   */
+  closed_at?: string | null;
 
   /**
    * Body param
@@ -656,11 +867,14 @@ export declare namespace Deals {
     type PublicCaseResponse as PublicCaseResponse,
     type DealListResponse as DealListResponse,
     type DealListPipelinesResponse as DealListPipelinesResponse,
+    type DealPipeline as DealPipeline,
     type DealCreateParams as DealCreateParams,
     type DealRetrieveParams as DealRetrieveParams,
     type DealUpdateParams as DealUpdateParams,
     type DealListParams as DealListParams,
     type DealDeleteParams as DealDeleteParams,
     type DealListPipelinesParams as DealListPipelinesParams,
+    type DealCreatePipelineParams as DealCreatePipelineParams,
+    type DealUpdatePipelineParams as DealUpdatePipelineParams,
   };
 }

@@ -1,16 +1,11 @@
 import { File } from 'node:buffer';
 import { updateResolvedClientAuthWorkspace } from './auth';
+import { OPENAI_RECEIPT_FILE_SCHEMA, resolveReceiptFileFromArgs } from './receipt-upload';
 import {
   BINARY_DOWNLOAD_INLINE_BASE64_LIMIT,
   readBinaryDownloadChunk,
   storeBinaryDownload,
 } from './binary-download-store';
-import {
-  buildMcpConnectMarkdownLink,
-  buildMcpConnectStructuredReply,
-  buildMcpConnectUserFacingReply,
-  normalizeMcpConnectScopes,
-} from './mcp-connect';
 import {
   appendGovernanceAdvisorySummary,
   buildEntityDetailSummary,
@@ -30,8 +25,18 @@ import {
 } from './tool-factories';
 import { asBinaryDownloadResult, asErrorResult, McpRequestContext, McpTool, ToolCallResult } from './types';
 import { requireAuthentication, resolveMissingScopes } from './tool-auth';
+import {
+  channelIdOfRef,
+  runWithAccountChoice,
+  withAccountChoice,
+  withAccountLine,
+  withIntegrationWriteAccountChoice,
+} from './integration-access-tools';
 import { DEFAULT_CONNECT_SANKA_SCOPES } from './tool-scope-requirements';
 
+const LABEL_LANGUAGE_DESCRIPTION = 'Optional language for the labels in the result, for example ja or en.';
+// For the routes that return no translated text, or accept a language and discard it.
+const UNUSED_LANGUAGE_DESCRIPTION = 'Has no effect on this tool: its result is the same in every language.';
 const WORKSPACE_ID_DESCRIPTION =
   'Internal workspace UUID. This is not a workspace switcher; do not pass short workspace codes such as 48803074. Usually omit it so Sanka uses the authenticated workspace.';
 
@@ -57,7 +62,12 @@ const INTEGRATION_RECORD_SCOPE_INPUT_PROPERTIES = {
   channel_id: {
     type: 'string',
     description:
-      'Optional integration channel UUID. Pass this when a workspace has more than one channel for the provider.',
+      'Optional integration channel UUID: the same as account_ref "channel:<id>". Prefer account_ref.',
+  },
+  account_ref: {
+    type: 'string',
+    description:
+      'With scope="integration": the workspace account to read, such as "channel:<id>", from the options Sanka returned (ACCOUNT_CHOICE_REQUIRED) as the person chose it. Leave it out to use the only account the person may use or their saved choice. Never invent one.',
   },
   external_object_type: {
     type: 'string',
@@ -97,7 +107,12 @@ const COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES = {
   channel_id: {
     type: 'string',
     description:
-      'Optional integration channel UUID. Pass this when a workspace has more than one channel for the provider.',
+      'Optional integration channel UUID: the same as account_ref "channel:<id>". Prefer account_ref.',
+  },
+  account_ref: {
+    type: 'string',
+    description:
+      'With target="integration" or "both": the workspace account to write with, "channel:<id>", from the options Sanka returned (ACCOUNT_CHOICE_REQUIRED) as the person chose it. Leave it out to use the only account the person may use or their saved choice. Never invent one.',
   },
   external_object_type: {
     type: 'string',
@@ -122,21 +137,13 @@ const COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES = {
       'Optional remote operation override. Supported values include create, update, upsert, archive, delete, dedupe_preview, and dedupe_apply.',
     enum: ['create', 'update', 'upsert', 'archive', 'delete', 'dedupe_preview', 'dedupe_apply'],
   },
-  primary_external_id: {
-    type: 'string',
-    description: 'Primary provider record id for integration dedupe operations.',
-  },
-  secondary_external_ids: {
-    type: 'array',
-    description: 'Provider record ids to merge into primary_external_id for integration dedupe operations.',
-    items: { type: 'string' },
-  },
 };
 
 const RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES = {
   target: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.target,
   provider: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.provider,
   channel_id: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.channel_id,
+  account_ref: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.account_ref,
   external_object_type: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.external_object_type,
   dry_run: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.dry_run,
   confirm: COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES.confirm,
@@ -147,6 +154,13 @@ const RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES = {
     enum: ['create', 'update', 'upsert', 'archive', 'delete'],
   },
 };
+
+// Deletes take no remote operation: the API route always deletes and the client rejects
+// `operation` on every delete.
+const { operation: _companyDeleteOperation, ...COMPANY_INTEGRATION_DELETE_INPUT_PROPERTIES } =
+  COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES;
+const { operation: _recordDeleteOperation, ...RECORD_INTEGRATION_DELETE_INPUT_PROPERTIES } =
+  RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES;
 
 const LIST_INPUT_SCHEMA = {
   type: 'object' as const,
@@ -194,13 +208,28 @@ const LIST_INPUT_SCHEMA = {
   },
 };
 
+// The V2 contacts list has no integration scope: the client rejects scope=integration,
+// provider, channel_id, external_object_type and reference_id. Integration-side contacts
+// are read with query_records or aggregate_records.
+const CONTACT_LIST_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    search: LIST_INPUT_SCHEMA.properties.search,
+    limit: LIST_INPUT_SCHEMA.properties.limit,
+    page: LIST_INPUT_SCHEMA.properties.page,
+    sort: LIST_INPUT_SCHEMA.properties.sort,
+    view: LIST_INPUT_SCHEMA.properties.view,
+    language: LIST_INPUT_SCHEMA.properties.language,
+  },
+};
+
 const RECORD_FILTER_SCHEMA = {
   type: 'object' as const,
   properties: {
     field: {
       type: 'string',
       description:
-        'Built-in field to filter, for example address, name, email, status, created_at, or updated_at.',
+        "Built-in field to filter, for example address, name, email, status, created_at, or updated_at. Companies, contacts and deals also take owner_id, and deals take stage and stage_outcome (open, won or lost). These compare ids and keys, not display names: owner_id is a workspace member id (the id of a list_employees row) and stage is a stage's internal_value from list_deal_pipelines, so a name or label is refused with an error listing the right values. A custom property is custom_property:<id>, and a choice property compares the option's value, not its label. Companies and contacts also take lists, the record lists they are on: the value is a list id from list_record_lists (equals, not_equals, in, not_in), or no value with is_empty / is_not_empty; a list name matches nothing.",
     },
     operator: {
       type: 'string',
@@ -246,6 +275,13 @@ const RECORD_QUERY_INPUT_SCHEMA = {
       type: 'array',
       description: 'Server-side filters. Use these instead of fetching all rows and counting client-side.',
       items: RECORD_FILTER_SCHEMA,
+    },
+    associations: {
+      type: 'array',
+      description:
+        'Sanka records only: linked records to return on each row, by object type, for example ["company"] on contacts or ["contact"] on companies. Each row then has associations.<type> with count and up to five {record_id, label}, read in this one call instead of list_associations per record. A contact row\'s standard:company_id and meta.company_name already hold its first company. An object with no default link to object_type is refused.',
+      items: { type: 'string' },
+      maxItems: 3,
     },
     mode: {
       type: 'string',
@@ -389,12 +425,15 @@ const RECORD_AGGREGATE_INPUT_SCHEMA = {
     },
     group_by: {
       type: 'array',
-      description: 'Optional single built-in field to group by.',
+      maxItems: 1,
+      description:
+        'Sanka companies and contacts only: one field to count by, returned as groups of {value, label, count}, largest first. owner_id (label is the owner\'s name), status, record_source, lists (one group per list the records are on, labelled with the list name; a record on two lists counts under each) or custom_property:<id> (a choice property groups by the option\'s value). Combine with filters, not search. Not for deals, custom objects or scope="integration".',
       items: { type: 'string' },
     },
     limit: {
       type: 'integer',
-      description: 'Maximum number of groups to return when group_by is used.',
+      description:
+        'Maximum number of groups to return when group_by is used; group_count says how many there are.',
       minimum: 1,
       maximum: 100,
       default: 25,
@@ -506,6 +545,31 @@ const CUSTOM_OBJECT_RECORD_DATA_SCHEMA = {
   additionalProperties: true,
 };
 
+const CUSTOM_OBJECT_RECORD_ASSOCIATION_TARGET_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    object_type: {
+      type: 'string',
+      description:
+        'Target Sanka object, for example inventory, companies, contacts, deals, or custom_objects.',
+    },
+    id: {
+      type: 'string',
+      description: 'Target record UUID.',
+    },
+    record_id: {
+      type: 'string',
+      description: 'Alias for id.',
+    },
+    custom_object_id: {
+      type: 'string',
+      description: 'Target custom object UUID. Required when object_type is custom_objects.',
+    },
+  },
+  required: ['object_type'],
+  anyOf: [{ required: ['id'] }, { required: ['record_id'] }],
+};
+
 const CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
@@ -546,8 +610,13 @@ const CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA = {
     associations: {
       type: 'object',
       description:
-        'Optional association targets keyed by association label id/name. Values are record references such as {id, object_type}.',
-      additionalProperties: true,
+        'Optional associations saved with the new row, keyed by association label id (UUID). Each value is a target record reference {object_type, id}, or an array of them. Requires custom_object_id (the custom object UUID). To link by label name, create the row and then call create_association.',
+      additionalProperties: {
+        anyOf: [
+          CUSTOM_OBJECT_RECORD_ASSOCIATION_TARGET_SCHEMA,
+          { type: 'array', items: CUSTOM_OBJECT_RECORD_ASSOCIATION_TARGET_SCHEMA },
+        ],
+      },
     },
     form_set_id: {
       type: 'string',
@@ -573,7 +642,6 @@ const CUSTOM_OBJECT_RECORD_UPDATE_INPUT_SCHEMA = {
       description: 'Custom object row UUID to update.',
     },
     data: CUSTOM_OBJECT_RECORD_DATA_SCHEMA,
-    associations: CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA.properties.associations,
     form_set_id: CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA.properties.form_set_id,
     property_set_id: CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA.properties.property_set_id,
     view_id: CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA.properties.view_id,
@@ -623,7 +691,8 @@ const ASSOCIATION_REF_INPUT_PROPERTIES = {
   },
   source_custom_object_id: {
     type: 'string',
-    description: 'Required when source_object is custom_objects; pass the custom object id, slug, or name.',
+    description:
+      'Required when source_object is custom_objects: the custom object UUID, which list_object_schemas returns as id. A slug or name is refused.',
   },
   target_object: {
     type: 'string',
@@ -636,7 +705,8 @@ const ASSOCIATION_REF_INPUT_PROPERTIES = {
   },
   target_custom_object_id: {
     type: 'string',
-    description: 'Required when target_object is custom_objects; pass the custom object id, slug, or name.',
+    description:
+      'Required when target_object is custom_objects: the custom object UUID, which list_object_schemas returns as id. A slug or name is refused.',
   },
   label_id: {
     type: 'string',
@@ -683,7 +753,7 @@ const ASSOCIATION_DELETE_INPUT_SCHEMA = {
     association_id: {
       type: 'string',
       description:
-        'Association edge UUID to delete. If omitted, source_object/source_id, target_object/target_id, and label_id or label are required.',
+        'Association edge UUID to delete. Pass it with source_object/source_id (or target_object/target_id) of one record the association links. If omitted, source_object/source_id, target_object/target_id, and label_id or label are required.',
     },
     associationId: {
       type: 'string',
@@ -829,6 +899,16 @@ type ProjectMutationPayload = {
 
 const COMPANY_MUTATION_INPUT_PROPERTIES = {
   ...COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES,
+  // Dedupe runs through update_company; delete_company does not read these.
+  primary_external_id: {
+    type: 'string',
+    description: 'Primary provider record id for integration dedupe operations.',
+  },
+  secondary_external_ids: {
+    type: 'array',
+    description: 'Provider record ids to merge into primary_external_id for integration dedupe operations.',
+    items: { type: 'string' },
+  },
   address: {
     type: 'string',
     description: 'Company address.',
@@ -920,7 +1000,7 @@ const COMPANY_DELETE_INPUT_SCHEMA = {
       description:
         'Company identifier to delete. For target=integration with provider=freee/moneyforward/salesforce, pass the provider record id here or in external_id.',
     },
-    ...COMPANY_INTEGRATION_MUTATION_INPUT_PROPERTIES,
+    ...COMPANY_INTEGRATION_DELETE_INPUT_PROPERTIES,
     external_id: {
       type: 'string',
       description:
@@ -930,8 +1010,32 @@ const COMPANY_DELETE_INPUT_SCHEMA = {
   required: [],
 };
 
+// A contact's additional e-mail addresses / phone numbers; the primary ones are email and
+// phone_number. A list replaces the contact's current one.
+const contactPointListProperty = (kind: 'email' | 'phone') => ({
+  type: 'array',
+  description:
+    kind === 'email' ?
+      'Additional e-mail addresses besides email, as the full list ([] clears it). Sequences send only to email.'
+    : 'Additional phone numbers besides phone_number, as the full list ([] clears it). Call capture matches every number.',
+  items: {
+    type: 'object',
+    properties: {
+      value: { type: 'string', description: kind === 'email' ? 'E-mail address.' : 'Phone number.' },
+      label: {
+        type: 'string',
+        enum: kind === 'email' ? ['work', 'personal', 'other'] : ['mobile', 'work', 'other'],
+        description: 'Defaults to other.',
+      },
+    },
+    required: ['value'],
+  },
+});
+
 const CONTACT_MUTATION_INPUT_PROPERTIES = {
   ...RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES,
+  additional_emails: contactPointListProperty('email'),
+  additional_phone_numbers: contactPointListProperty('phone'),
   allowed_in_store: {
     type: 'boolean',
     description: 'Whether the contact is allowed in store.',
@@ -1011,7 +1115,7 @@ const CONTACT_DELETE_INPUT_SCHEMA = {
       type: 'string',
       description: 'Contact identifier to delete.',
     },
-    ...RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES,
+    ...RECORD_INTEGRATION_DELETE_INPUT_PROPERTIES,
     external_id: {
       type: 'string',
       description: 'Optional explicit external id lookup override.',
@@ -1060,7 +1164,7 @@ const EXPENSE_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['expense_id'],
@@ -1111,7 +1215,13 @@ const EXPENSE_MUTATION_INPUT_PROPERTIES = {
   },
   due_date: {
     type: 'string',
-    description: 'Optional due date in ISO format.',
+    description:
+      'Optional expense payment date / receipt date in ISO format (YYYY-MM-DD). Sanka stores the employee-paid receipt date on due_date (labeled Payment Date / 支払日).',
+  },
+  payment_date: {
+    type: 'string',
+    description:
+      'Optional alias for due_date: the receipt or payment date in ISO format (YYYY-MM-DD). Omit due_date or pass the same value.',
   },
   external_id: {
     type: 'string',
@@ -1119,11 +1229,12 @@ const EXPENSE_MUTATION_INPUT_PROPERTIES = {
   },
   reimburse_date: {
     type: 'string',
-    description: 'Optional reimbursement date in ISO format.',
+    description: 'Optional reimbursement date in ISO format (YYYY-MM-DD).',
   },
   status: {
     type: 'string',
-    description: 'Expense status.',
+    description:
+      'Expense status (defaults to "submitted" on creation; e.g. submitted, approved, reimbursed).',
   },
 };
 
@@ -1719,7 +1830,7 @@ const INCENTIVE_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
 };
@@ -1733,7 +1844,7 @@ const INCENTIVE_PLAN_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
 };
@@ -1758,7 +1869,7 @@ const INCENTIVE_COMPANY_OPTIONS_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
 };
@@ -1926,6 +2037,26 @@ const INCENTIVE_NOTICE_INPUT_SCHEMA = {
   required: ['period_from'],
 };
 
+const EXPENSE_ATTACHMENT_UPLOAD_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    receipt_file: OPENAI_RECEIPT_FILE_SCHEMA,
+    filename: {
+      type: 'string',
+      description: 'Attachment filename to preserve in Sanka.',
+    },
+    content_base64: {
+      type: 'string',
+      description:
+        'Base64-encoded original receipt image (PNG, JPEG, WebP, HEIC, GIF) or PDF content. Data URLs are also accepted. For normal receipts or invoices, keep the original file bytes; do not shrink, rasterize, or replace the document with extracted text just because it is a few hundred KB. If the client-local file may be truncated or unreliable as one tool argument, use the chunked upload tools instead.',
+    },
+    mime_type: {
+      type: 'string',
+      description: 'Optional MIME type override.',
+    },
+  },
+};
+
 const EXPENSE_UPLOAD_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
@@ -2071,16 +2202,112 @@ const CONTRACT_PDF_REPLACE_INPUT_SCHEMA = {
   required: ['contract_id', 'filename', 'content_base64'],
 };
 
+const CONTRACT_LIST_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    search: {
+      type: 'string',
+      description: 'Search contracts by name or number.',
+    },
+    q: {
+      type: 'string',
+      description: 'Alias for search.',
+    },
+    status: {
+      type: 'string',
+      description: 'Filter by contract document status (draft, scheduled, signing, signed, voided).',
+    },
+    usage_status: {
+      type: 'string',
+      enum: ['active', 'archived'],
+      description: 'Lifecycle filter: active (default) or archived.',
+    },
+    signer_email: {
+      type: 'string',
+      description: 'Filter contracts that include a signer with this email address.',
+    },
+    owner_id: {
+      type: 'string',
+      description: 'Filter by contract owner ID.',
+    },
+    sort_field_id: {
+      type: 'string',
+      description: 'Sort field id (defaults to standard:created_at).',
+    },
+    sort_direction: {
+      type: 'string',
+      enum: ['asc', 'desc'],
+      description: 'Sort direction: desc (default) or asc.',
+    },
+    page: {
+      type: 'integer',
+      minimum: 1,
+      description: 'Page number, from 1.',
+    },
+    limit: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 100,
+      description: 'Contracts per page, up to 100 (default 50).',
+    },
+    workspace_id: {
+      type: 'string',
+      description: WORKSPACE_ID_DESCRIPTION,
+    },
+  },
+};
+
 const CONTRACT_CREATE_FROM_TEMPLATE_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
     template_id: {
       type: 'string',
-      description: 'Contract template UUID to copy into a new contract draft.',
+      description:
+        'Contract template UUID from list_contract_templates. Provide either template_id or template_name.',
+    },
+    template_name: {
+      type: 'string',
+      description:
+        'Exact contract template name (case-insensitive) to resolve in the workspace when template_id is omitted.',
     },
     title: {
       type: 'string',
       description: 'Optional contract draft title. Defaults to the template name.',
+    },
+    signers: {
+      type: 'array',
+      description:
+        'Optional signers to configure immediately on the new draft. When provided, signature fields are auto-placed on the last page unless auto_place_signature_fields is false. This prepares a draft and never sends emails.',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          email: { type: 'string' },
+        },
+        required: ['name', 'email'],
+        additionalProperties: false,
+      },
+    },
+    cc_recipients: {
+      type: 'array',
+      description:
+        'Optional non-signing CC recipients (used together with signers) who receive PDF copies when sent.',
+      maxItems: 20,
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          email: { type: 'string' },
+        },
+        required: ['email'],
+        additionalProperties: false,
+      },
+    },
+    auto_place_signature_fields: {
+      type: 'boolean',
+      description:
+        'When signers are provided, automatically place one signature field per signer on the last page (default true). Set false to place coordinates manually later.',
+      default: true,
     },
     workspace_id: {
       type: 'string',
@@ -2091,7 +2318,6 @@ const CONTRACT_CREATE_FROM_TEMPLATE_INPUT_SCHEMA = {
       description: 'Optional language override sent to the API.',
     },
   },
-  required: ['template_id'],
 };
 
 const CONTRACT_RETRIEVE_INPUT_SCHEMA = {
@@ -2224,11 +2450,12 @@ const CONTRACT_PLACE_FIELDS_INPUT_SCHEMA = {
     fields: {
       type: 'array',
       description:
-        'Signature field placements. Each row requires signer_id, page, left, top, width, height, page_width, and page_height.',
+        'Explicit signature field placements. Omit when passing auto_place_last_page=true. Each row requires signer_id, page, left, top, width, height, page_width, and page_height.',
       items: {
         type: 'object',
         properties: {
           signer_id: { type: 'string' },
+          field_type: { type: 'string', enum: ['signature', 'text', 'date'] },
           page: { type: 'integer', minimum: 1 },
           left: { type: 'number' },
           top: { type: 'number' },
@@ -2240,12 +2467,38 @@ const CONTRACT_PLACE_FIELDS_INPUT_SCHEMA = {
         additionalProperties: false,
       },
     },
+    auto_place_last_page: {
+      type: 'boolean',
+      description:
+        'When true (and fields is omitted), automatically place one signature field per configured signer in the signature block on the last page of the contract PDF.',
+      default: false,
+    },
     workspace_id: {
       type: 'string',
       description: WORKSPACE_ID_DESCRIPTION,
     },
   },
-  required: ['contract_id', 'fields'],
+  required: ['contract_id'],
+};
+
+const CONTRACT_VOID_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    contract_id: {
+      type: 'string',
+      description: 'Contract identifier of a sent or scheduled contract to void.',
+    },
+    confirm: {
+      type: 'boolean',
+      description:
+        'Required true after explicit user approval because voiding cancels an active signing request and archives the contract.',
+    },
+    workspace_id: {
+      type: 'string',
+      description: WORKSPACE_ID_DESCRIPTION,
+    },
+  },
+  required: ['contract_id', 'confirm'],
 };
 
 const CONTRACT_SEND_INPUT_SCHEMA = {
@@ -2332,6 +2585,7 @@ const LIST_OUTPUT_SCHEMA = {
     count: { type: 'integer' },
     page: { type: 'integer' },
     total: { type: 'integer' },
+    has_next: { type: 'boolean' },
     message: { type: 'string' },
     permission: { type: 'string' },
     data_origin: { type: 'string' },
@@ -2644,6 +2898,11 @@ const PRIVATE_MESSAGE_REPLY_OUTPUT_SCHEMA = {
     has_unread: { type: 'boolean' },
     sender_email: { type: 'string' },
     integration_slug: { type: 'string' },
+    note: {
+      type: 'string',
+      description:
+        'Present when the reply was sent but appears in the thread only after the next inbox sync.',
+    },
   },
   required: ['message', 'thread_id', 'has_unread', 'sender_email', 'integration_slug'],
 };
@@ -2799,11 +3058,37 @@ const WORKSPACE_MESSAGE_DRAFT_UPDATE_OUTPUT_SCHEMA = {
   ],
 };
 
+// A thread's internal status (a stage of the workspace's pipelines, shared with inquiries) and
+// the external status its customer is shown. `mapped` is true while nobody has moved the thread:
+// it reads as the stage its todo/doing/done status maps to.
+const WORKSPACE_MESSAGE_STAGE_OUTPUT_SCHEMA = {
+  type: ['object', 'null'] as any,
+  properties: {
+    id: { type: 'string' },
+    pipeline_id: { type: 'string' },
+    name: { type: 'string' },
+    internal_value: { type: 'string' },
+    outcome: { type: 'string' },
+    mapped: { type: 'boolean' },
+  },
+};
+
+const WORKSPACE_MESSAGE_EXTERNAL_STATUS_OUTPUT_SCHEMA = {
+  type: ['object', 'null'] as any,
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    kind: { type: 'string' },
+  },
+};
+
 const WORKSPACE_MESSAGE_THREAD_OUTPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
     ...PRIVATE_MESSAGE_THREAD_OUTPUT_SCHEMA.properties,
     status: { type: 'string' },
+    stage: WORKSPACE_MESSAGE_STAGE_OUTPUT_SCHEMA,
+    external_status: WORKSPACE_MESSAGE_EXTERNAL_STATUS_OUTPUT_SCHEMA,
     assignee_id: { type: 'integer' },
     assignee_username: { type: 'string' },
     assignee_display_name: { type: 'string' },
@@ -3055,10 +3340,34 @@ const DEAL_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['case_id'],
+};
+
+const DEAL_LINE_ITEMS_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    case_id: DEAL_RETRIEVE_INPUT_SCHEMA.properties.case_id,
+  },
+  required: ['case_id'],
+};
+
+const DEAL_LINE_ITEMS_OUTPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    case_id: { type: 'string' },
+    count: { type: 'integer' },
+    line_items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: true,
+      },
+    },
+  },
+  required: ['case_id', 'count', 'line_items'],
 };
 
 const PUBLIC_LINE_ITEM_INPUT_SCHEMA = {
@@ -3145,6 +3454,11 @@ const DEAL_MUTATION_INPUT_PROPERTIES = {
     type: 'string',
     description: 'Deal stage/status key.',
   },
+  closed_at: {
+    type: ['string', 'null'] as any,
+    description:
+      "Deal close date in YYYY-MM-DD format; connected CRMs receive it as their close date. Pass null to clear a Sanka deal's close date.",
+  },
   company_external_id: {
     type: 'string',
     description: 'External company reference to associate to the deal.',
@@ -3187,6 +3501,10 @@ const DEAL_MUTATION_INPUT_PROPERTIES = {
     type: 'string',
     description: 'Deal record status.',
   },
+  workspace_id: {
+    type: 'string',
+    description: `${WORKSPACE_ID_DESCRIPTION} Sanka deals only; not accepted with target="integration".`,
+  },
 };
 
 const DEAL_CREATE_INPUT_SCHEMA = {
@@ -3207,6 +3525,11 @@ const DEAL_UPDATE_INPUT_SCHEMA = {
       description: 'Optional explicit external id used to resolve the target deal.',
     },
     ...DEAL_MUTATION_INPUT_PROPERTIES,
+    external_id: {
+      type: 'string',
+      description:
+        'target="integration" only: the provider deal id to update. A Sanka deal\'s external id cannot be changed; pass lookup_external_id to find a deal by it.',
+    },
   },
   required: ['case_id'],
 };
@@ -3218,7 +3541,7 @@ const DEAL_DELETE_INPUT_SCHEMA = {
       type: 'string',
       description: 'Deal identifier to delete.',
     },
-    ...RECORD_INTEGRATION_MUTATION_INPUT_PROPERTIES,
+    ...RECORD_INTEGRATION_DELETE_INPUT_PROPERTIES,
     external_id: {
       type: 'string',
       description: 'Optional explicit external id lookup override.',
@@ -3235,6 +3558,137 @@ const DEAL_PIPELINES_INPUT_SCHEMA = {
       description: WORKSPACE_ID_DESCRIPTION,
     },
   },
+};
+
+const DEAL_PIPELINE_STAGE_INPUT_PROPERTIES = {
+  name: { type: 'string', minLength: 1, maxLength: 200, description: 'Stage name.' },
+  internal_value: {
+    type: 'string',
+    minLength: 1,
+    maxLength: 100,
+    description:
+      'Value stored on Deals in this stage, normalized to lowercase letters, digits and underscores. Derived from the name for a new stage when omitted.',
+  },
+  score: { type: 'integer', minimum: 0, maximum: 100, description: 'Stage score from 0 to 100.' },
+  is_default: {
+    type: 'boolean',
+    description: 'Default stage for new Deals. Set it on at most one stage.',
+  },
+  is_hidden: { type: 'boolean', description: 'Hide the stage instead of showing it.' },
+};
+
+const DEAL_PIPELINE_CREATE_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 200, description: 'Pipeline name.' },
+    is_default: {
+      type: 'boolean',
+      description:
+        "Make this the workspace's default Deal pipeline. A workspace's first pipeline is always the default.",
+    },
+    stages: {
+      type: 'array',
+      description:
+        'Stages from first to last. The first stage is the default stage unless one sets is_default=true. Omit to create the standard default stages.',
+      items: {
+        type: 'object',
+        properties: DEAL_PIPELINE_STAGE_INPUT_PROPERTIES,
+        required: ['name'],
+        additionalProperties: false,
+      },
+    },
+    workspace_id: { type: 'string', description: WORKSPACE_ID_DESCRIPTION },
+  },
+  required: ['name'],
+  additionalProperties: false,
+};
+
+const DEAL_PIPELINE_UPDATE_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    pipeline_id: {
+      type: 'string',
+      minLength: 1,
+      description: 'Deal pipeline id from list_deal_pipelines.',
+    },
+    name: { type: 'string', minLength: 1, maxLength: 200, description: 'New pipeline name.' },
+    is_default: {
+      type: 'boolean',
+      description:
+        "true makes this the workspace's default Deal pipeline. false on the default pipeline hands that role to the first pipeline by order.",
+    },
+    stages: {
+      type: 'array',
+      minItems: 1,
+      description:
+        'The complete ordered stage list after the update; array position sets the order. List every kept stage by id and add new stages without an id. Every existing stage must appear exactly once, here or in removed_stages. Omit to keep the current stages and order.',
+      items: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+            minLength: 1,
+            description: 'Existing stage id. Omit it to add a new stage at this position.',
+          },
+          ...DEAL_PIPELINE_STAGE_INPUT_PROPERTIES,
+          name: {
+            ...DEAL_PIPELINE_STAGE_INPUT_PROPERTIES.name,
+            description:
+              'Stage name. Required for a new stage; an existing stage keeps its name when omitted.',
+          },
+          internal_value: {
+            ...DEAL_PIPELINE_STAGE_INPUT_PROPERTIES.internal_value,
+            description:
+              "Value stored on Deals in this stage. An existing stage keeps its value when omitted; changing it moves the stage's Deals to the new value.",
+          },
+          is_default: {
+            type: 'boolean',
+            description:
+              'Set true on one stage to make it the default stage. Omit it on every stage to keep the current default.',
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+    removed_stages: {
+      type: 'array',
+      description:
+        'Existing stages to delete; a stage is deleted only when listed here. If Deals use a removed stage, replacement_stage_id must name a kept stage of this pipeline and those Deals move to it; without one the API refuses with STAGE_IN_USE and nothing changes. The current default stage cannot be removed.',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', minLength: 1, description: 'Id of the stage to delete.' },
+          replacement_stage_id: {
+            type: 'string',
+            minLength: 1,
+            description: "Kept stage of the same pipeline that receives this stage's Deals.",
+          },
+        },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    },
+    workspace_id: { type: 'string', description: WORKSPACE_ID_DESCRIPTION },
+  },
+  required: ['pipeline_id'],
+  additionalProperties: false,
+};
+
+const DEAL_PIPELINE_MUTATION_OUTPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    ok: { type: 'boolean' },
+    status: { type: 'string' },
+    pipeline_id: { type: 'string' },
+    // `record` is the container the result normalizer reads returned fields from.
+    record: {
+      type: 'object',
+      additionalProperties: true,
+      description: 'The Deal pipeline after the write, with its ordered stages and their ids.',
+    },
+    changes: { type: 'object', additionalProperties: true },
+  },
+  required: ['ok', 'status'],
 };
 
 const PIPELINE_SNAPSHOT_CAPTURE_INPUT_SCHEMA = {
@@ -3444,7 +3898,22 @@ const PROPERTY_CUSTOM_OBJECT_INPUT_PROPERTIES = {
   },
 };
 
+const LINE_ITEM_PROPERTY_DESCRIPTION =
+  'Set true for line-item properties: custom columns on the line items of deals, orders, estimates, invoices, purchase orders, subscriptions, or disbursements. Each line item keeps their values in custom_fields by property id (see list_deal_line_items). Sanka only; do not combine with provider, dry_run, or integration routing.';
+
+const LINE_ITEM_PROPERTY_REF_DESCRIPTION =
+  ' With line_item, property_ref may be the property id, internal name, or name.';
+
 const PROPERTY_MUTATION_INPUT_PROPERTIES = {
+  line_item: {
+    type: 'boolean',
+    description: `${LINE_ITEM_PROPERTY_DESCRIPTION}${LINE_ITEM_PROPERTY_REF_DESCRIPTION} Line-item property types: text, number, choice, date, date_time, image, file, discount, frequency_choices, inventory_record, inventory_transaction_record, meter_record, contact_record, company_record, and reference_item_property. An update keeps the current name and type when they are omitted and replaces the choices, so pass the full choice_values for a choice property.`,
+  },
+  reference_item_property: {
+    type: 'string',
+    description:
+      'For a line-item property of type reference_item_property: the item property id (from list_properties with object_name=items) whose value the column shows.',
+  },
   target: {
     type: 'string',
     description:
@@ -3502,7 +3971,8 @@ const PROPERTY_MUTATION_INPUT_PROPERTIES = {
   },
   choice_values: {
     ...PROPERTY_CHOICE_VALUES_SCHEMA,
-    description: 'Optional allowed choices as either a string map or a string array.',
+    description:
+      'Optional allowed choices as either a string map or a string array. On an update this replaces every existing choice; use add_choice_values to keep them.',
   },
   conditional_choice_mapping: {
     type: 'object',
@@ -3586,6 +4056,10 @@ const PROPERTY_LIST_INPUT_SCHEMA = {
       description:
         'Object family to inspect, for example `orders`, `companies`, `invoices`, or `purchase-orders`.',
     },
+    line_item: {
+      type: 'boolean',
+      description: `${LINE_ITEM_PROPERTY_DESCRIPTION} Lists every line-item property; limit, page, and search apply to that list.`,
+    },
     custom_only: {
       type: 'boolean',
       description: 'When true, only return custom properties.',
@@ -3625,10 +4099,16 @@ const PROPERTY_LIST_INPUT_SCHEMA = {
     },
     limit: {
       type: 'integer',
-      description: 'Maximum number of properties to return from the fetched list.',
+      description: 'Number of properties per page.',
       minimum: 1,
       maximum: 100,
       default: 25,
+    },
+    page: {
+      type: 'integer',
+      description: 'Page number to fetch. When the result has has_next=true, request the next page.',
+      minimum: 1,
+      default: 1,
     },
     workspace_id: {
       type: 'string',
@@ -3636,7 +4116,7 @@ const PROPERTY_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['object_name'],
@@ -3741,10 +4221,31 @@ const APPROVAL_RULE_UPSERT_INPUT_SCHEMA = {
   required: ['object', 'name'],
 };
 
+// The approval request routes accept fewer objects than the rule routes, purchase-orders is not one
+// of their spellings, and they read no language.
+const APPROVAL_REQUEST_OBJECT_PROPERTY = {
+  type: 'string',
+  description:
+    'Sanka object family of the record: deals, estimates, orders, invoices, purchase_orders, bills, or expenses.',
+};
+
+const APPROVAL_REQUEST_COMMON_INPUT_PROPERTIES = {
+  ...RULE_SETTINGS_COMMON_INPUT_PROPERTIES,
+  object: APPROVAL_REQUEST_OBJECT_PROPERTY,
+  object_name: {
+    ...APPROVAL_REQUEST_OBJECT_PROPERTY,
+    description: 'Alias for object. Prefer object.',
+  },
+  language: {
+    type: 'string',
+    description: UNUSED_LANGUAGE_DESCRIPTION,
+  },
+};
+
 const APPROVAL_REQUEST_CREATE_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
-    ...RULE_SETTINGS_COMMON_INPUT_PROPERTIES,
+    ...APPROVAL_REQUEST_COMMON_INPUT_PROPERTIES,
     record_id: {
       type: 'string',
       description: 'Sanka record UUID to request approval for.',
@@ -3783,7 +4284,7 @@ const APPROVAL_REQUEST_CREATE_INPUT_SCHEMA = {
 const RECORD_APPROVAL_LIST_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
-    ...RULE_SETTINGS_COMMON_INPUT_PROPERTIES,
+    ...APPROVAL_REQUEST_COMMON_INPUT_PROPERTIES,
     record_id: {
       type: 'string',
       description: 'Sanka record UUID whose approval requests should be listed.',
@@ -3916,6 +4417,10 @@ const PROPERTY_RETRIEVE_INPUT_SCHEMA = {
       type: 'string',
       description: 'Property identifier or reference.',
     },
+    line_item: {
+      type: 'boolean',
+      description: `${LINE_ITEM_PROPERTY_DESCRIPTION}${LINE_ITEM_PROPERTY_REF_DESCRIPTION}`,
+    },
     scope: {
       type: 'string',
       description:
@@ -3951,7 +4456,7 @@ const PROPERTY_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['object_name', 'property_ref'],
@@ -3981,6 +4486,11 @@ const PROPERTY_UPDATE_INPUT_SCHEMA = {
       description: 'Property identifier or reference to update.',
     },
     ...PROPERTY_MUTATION_INPUT_PROPERTIES,
+    add_choice_values: {
+      ...PROPERTY_CHOICE_VALUES_SCHEMA,
+      description:
+        'Choices to add to a Sanka choice or tag property, as a string array or a value-to-label map. Existing choices are kept and a value that already exists is skipped. Do not combine with choice_values.',
+    },
   },
   required: ['object_name', 'property_ref'],
 };
@@ -3995,6 +4505,10 @@ const PROPERTY_DELETE_INPUT_SCHEMA = {
     property_ref: {
       type: 'string',
       description: 'Property identifier or reference to delete.',
+    },
+    line_item: {
+      type: 'boolean',
+      description: `${LINE_ITEM_PROPERTY_DESCRIPTION}${LINE_ITEM_PROPERTY_REF_DESCRIPTION}`,
     },
     target: {
       type: 'string',
@@ -4296,7 +4810,13 @@ const APP_BUILDER_ARTIFACT_SCHEMA = {
       description: 'Artifact format, usually markdown or mermaid.',
     },
   },
-  required: ['artifact_type', 'title', 'content'],
+  // The API reads the kind from artifact_type, artifactType or type and the text from
+  // content or body; slug and title have no default.
+  required: ['slug', 'title'],
+  allOf: [
+    { anyOf: [{ required: ['artifact_type'] }, { required: ['artifactType'] }, { required: ['type'] }] },
+    { anyOf: [{ required: ['content'] }, { required: ['body'] }] },
+  ],
 };
 
 const APP_BUILDER_BLUEPRINT_DSL_SCHEMA = {
@@ -4371,7 +4891,7 @@ const APP_BLUEPRINT_INPUT_SCHEMA = {
     template_slug: {
       type: 'string',
       description:
-        'Supported blueprint template slug. Current values include crm, erp, expense-management, inventory-management, procurement-management, billing-collections, hr-management, it-asset-management, project-management, and support-desk.',
+        'Supported blueprint template slug. Current values include crm, erp, expense-management, inventory-management, procurement-management, billing-collections, hr-management, project-management, and support-desk.',
     },
     templateSlug: {
       type: 'string',
@@ -4479,7 +4999,7 @@ const APP_BLUEPRINT_APPLY_INPUT_SCHEMA = {
     create_editable_guides: {
       type: 'boolean',
       description:
-        'When true, generated guide, flowchart, and ER diagram artifacts are promoted into editable Sanka guide manuals after apply.',
+        'Deprecated and ignored. Apply always saves the generated guide, flowchart, and ER diagram as editable workspace Docs (Operation > Docs).',
       default: false,
     },
     createEditableGuides: {
@@ -4594,7 +5114,7 @@ const AUTH_STATUS_INPUT_SCHEMA = {
     required_scopes: {
       type: 'array',
       description:
-        'Optional Sanka feature scopes for diagnostics. Connect Sanka sessions use mcp:access; feature access is enforced by Sanka user permissions.',
+        'Optional Sanka feature scopes for diagnostics. Sanka MCP OAuth tokens carry mcp:access; feature access is enforced by Sanka user permissions.',
       items: { type: 'string' },
     },
   },
@@ -4675,6 +5195,15 @@ const CURRENT_WORKSPACE_OUTPUT_SCHEMA = {
       description: 'Short numeric workspace code used in Sanka URLs. Do not pass this as workspace_id.',
     },
     workspace_name: { type: 'string' },
+    member_id: {
+      type: 'string',
+      description:
+        "The signed-in person's workspace member id in this workspace, the id of their list_employees row. owner_id filters for their own records compare against this id. It differs per workspace.",
+    },
+    member_name: {
+      type: 'string',
+      description: "The signed-in person's name. For display only: filters do not match names.",
+    },
     message: { type: 'string' },
   },
   required: ['connected', 'auth_mode', 'message'],
@@ -4755,6 +5284,14 @@ const COMPANY_MUTATION_OUTPUT_SCHEMA = {
   required: ['ok', 'status'],
 };
 
+const CONTACT_POINT_OUTPUT_SCHEMA = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { value: { type: 'string' }, label: { type: 'string' } },
+  },
+};
+
 const CONTACT_OUTPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
@@ -4762,7 +5299,9 @@ const CONTACT_OUTPUT_SCHEMA = {
     contact_id: { type: 'integer' },
     name: { type: 'string' },
     email: { type: 'string' },
+    additional_emails: CONTACT_POINT_OUTPUT_SCHEMA,
     phone_number: { type: 'string' },
+    additional_phone_numbers: CONTACT_POINT_OUTPUT_SCHEMA,
     allowed_in_store: { type: 'boolean' },
     created_at: { type: 'string' },
     updated_at: { type: 'string' },
@@ -4836,6 +5375,18 @@ const PROPERTY_OUTPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
     id: { type: 'string' },
+    choices: {
+      type: ['array', 'null'],
+      description: "A custom choice or tag property's current options; null for other properties.",
+      items: {
+        type: 'object',
+        properties: {
+          value: { type: 'string' },
+          label: { type: 'string' },
+          color: { type: ['string', 'null'] },
+        },
+      },
+    },
     immutable: { type: 'boolean' },
     is_custom: { type: 'boolean' },
     object: { type: 'string' },
@@ -5039,7 +5590,8 @@ const ORDER_DOWNLOAD_PDF_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional language override sent as Accept-Language. Omit to use the selected template’s document language. Explicit language is a fallback for legacy templates only.',
     },
   },
   required: ['order_id'],
@@ -5338,7 +5890,7 @@ const TASK_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['task_id'],
@@ -5543,7 +6095,7 @@ const PURCHASE_ORDER_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['purchase_order_id'],
@@ -5567,7 +6119,8 @@ const PURCHASE_ORDER_DOWNLOAD_PDF_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional language override sent as Accept-Language. Omit to use the selected template’s document language. Explicit language is a fallback for legacy templates only.',
     },
   },
   required: ['purchase_order_id'],
@@ -5867,7 +6420,7 @@ const ESTIMATE_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['estimate_id'],
@@ -5890,7 +6443,8 @@ const ESTIMATE_DOWNLOAD_PDF_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional language override sent as Accept-Language. Omit to use the selected template’s document language. Explicit language is a fallback for legacy templates only.',
     },
   },
   required: ['estimate_id'],
@@ -6158,7 +6712,7 @@ const INVOICE_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['invoice_id'],
@@ -6197,7 +6751,8 @@ const INVOICE_DOWNLOAD_PDF_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional language override sent as Accept-Language. Omit to use the selected template’s document language. Explicit language is a fallback for legacy templates only.',
     },
   },
   required: ['invoice_id'],
@@ -6305,7 +6860,22 @@ const INVOICE_EMAIL_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional email language sent as Accept-Language; defaults to ja. PDF attachments use their selected template document language.',
+    },
+    require_approval: {
+      type: 'boolean',
+      description:
+        'When true, forces action="draft" (never sends directly), stages the invoice email draft, and creates an invoice approval request when approver_user_ids is provided. Only call action="send" with send_draft_message_id after approval.',
+    },
+    approver_user_ids: {
+      type: 'array',
+      description: 'Optional Sanka user IDs to assign as approvers when require_approval=true.',
+      items: { type: 'string' },
+    },
+    approval_comment: {
+      type: 'string',
+      description: 'Optional note attached to the invoice approval request when require_approval=true.',
     },
   },
   required: ['invoice_id'],
@@ -6386,7 +6956,7 @@ const INVOICE_OVERDUE_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
 };
@@ -6430,7 +7000,7 @@ const JOURNAL_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
 };
@@ -6487,7 +7057,7 @@ const JOURNAL_STATEMENT_VIEW_CREATE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
 };
@@ -6507,15 +7077,17 @@ const VIEW_FILTER_INPUT_SCHEMA = {
   properties: {
     field: {
       type: 'string',
-      description: 'Field key to filter on.',
+      description:
+        'Field id to filter on: `standard:<name>` for a standard field or `custom_property:<uuid>` for a custom property.',
     },
     operator: {
       type: 'string',
-      description: 'Filter operator such as equals, contains, between, is_empty, or is_not_empty.',
+      description: 'Filter operator such as equals, contains, in, between, is_empty, or is_not_empty.',
       default: 'equals',
     },
     value: {
-      description: 'Filter value. Omit for empty/not-empty operators.',
+      description:
+        'Filter value. Use the option `value` key for choice fields and a list for in/not_in. Omit for empty/not-empty operators.',
     },
     value2: {
       description: 'Second filter value for between filters.',
@@ -6542,7 +7114,7 @@ const VIEW_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['object'],
@@ -6561,7 +7133,7 @@ const VIEW_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['view_id'],
@@ -6591,7 +7163,8 @@ const VIEW_MUTATION_INPUT_SCHEMA = {
     },
     columns: {
       type: 'array',
-      description: 'Column keys to show in the saved view.',
+      description:
+        'Field ids to show as columns, in this order, for example `standard:name` or `custom_property:<uuid>`.',
       items: { type: 'string' },
     },
     pagination: {
@@ -6607,7 +7180,7 @@ const VIEW_MUTATION_INPUT_SCHEMA = {
     },
     sort_order_by: {
       type: 'string',
-      description: 'Optional sort field key.',
+      description: 'Optional sort field id, for example `standard:created_at`.',
     },
     sort_order_method: {
       type: 'string',
@@ -6616,13 +7189,8 @@ const VIEW_MUTATION_INPUT_SCHEMA = {
     },
     filters: {
       type: 'array',
-      description: 'Optional saved view filters.',
+      description: "Optional saved view filters. When given, they replace the view's saved filters.",
       items: VIEW_FILTER_INPUT_SCHEMA,
-    },
-    form_data: {
-      type: 'object',
-      description:
-        'Advanced escape hatch for existing view-settings form fields. Prefer the structured fields above.',
     },
     workspace_id: {
       type: 'string',
@@ -6630,12 +7198,13 @@ const VIEW_MUTATION_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: LABEL_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['object'],
 };
 
+// An update changes only the fields it is given, so nothing here has a default.
 const VIEW_UPDATE_INPUT_SCHEMA = {
   ...VIEW_MUTATION_INPUT_SCHEMA,
   properties: {
@@ -6643,6 +7212,22 @@ const VIEW_UPDATE_INPUT_SCHEMA = {
     view_id: {
       type: 'string',
       description: 'Saved view UUID to update.',
+    },
+    view_type: {
+      type: 'string',
+      description:
+        'New view type, for example list, table, kanban, profit_and_loss, balance_sheet, or cash_flow. Leave it out to keep the current type.',
+    },
+    columns: {
+      type: 'array',
+      description:
+        "Field ids to show as columns, in this order, for example `standard:name` or `custom_property:<uuid>`. Replaces the view's columns, so to add one, read get_view_columns and pass the whole list. Leave it out to keep the current columns.",
+      items: { type: 'string' },
+    },
+    is_private: {
+      type: 'boolean',
+      description:
+        'Make the view private to the authenticated user (true) or visible to the workspace (false). Leave it out to keep the current visibility.',
     },
   },
   required: ['view_id', 'object'],
@@ -6803,7 +7388,8 @@ const PAYMENT_DOWNLOAD_PDF_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional language override sent as Accept-Language. Omit to use the selected template’s document language. Explicit language is a fallback for legacy templates only.',
     },
   },
   required: ['payment_id'],
@@ -6908,7 +7494,7 @@ const SLIP_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['slip_id'],
@@ -6967,7 +7553,8 @@ const SLIP_DOWNLOAD_PDF_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language. Defaults to ja for document PDFs.',
+      description:
+        'Optional language override sent as Accept-Language. Omit to use the selected template’s document language. Explicit language is a fallback for legacy templates only.',
     },
   },
   required: ['slip_id'],
@@ -7088,7 +7675,7 @@ const BILL_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['bill_id'],
@@ -7229,7 +7816,7 @@ const DISBURSEMENT_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['disbursement_id'],
@@ -7330,7 +7917,7 @@ const DISBURSEMENT_ALLOCATIONS_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['disbursement_id'],
@@ -7431,6 +8018,10 @@ const INVOICE_EMAIL_OUTPUT_SCHEMA = {
     },
     attachment_count: { type: 'integer' },
     message: { type: 'string' },
+    approval_gated: { type: 'boolean' },
+    approval_status: { type: 'string' },
+    draft_message_id: { type: ['string', 'null'] as any },
+    approval_request: { type: ['object', 'null'] as any },
   },
   required: ['ok', 'status', 'invoice_id'],
 };
@@ -7683,7 +8274,7 @@ const TICKET_STATUS_UPDATE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['ticket_id'],
@@ -8104,7 +8695,7 @@ const ITEM_DELETE_INPUT_SCHEMA = {
   properties: {
     item_id: {
       type: 'string',
-      description: 'Item identifier to delete.',
+      description: 'Item identifier to archive.',
     },
     external_id: {
       type: 'string',
@@ -8137,11 +8728,23 @@ const ITEM_MUTATION_OUTPUT_SCHEMA = {
     external_id: { type: ['string', 'null'] as any },
     item_id: { type: 'string' },
     ctx_id: { type: 'string' },
+    verification: { type: 'object' },
   },
   required: ['ok', 'status', 'external_id'],
 };
 
-const SUBSCRIPTION_ITEM_INPUT_SCHEMA = PUBLIC_LINE_ITEM_INPUT_SCHEMA;
+// Rows copied from get_invoice or get_order carry item_id: null when no item is linked;
+// the subscription handler treats null as no linked item.
+const SUBSCRIPTION_ITEM_INPUT_SCHEMA = {
+  ...PUBLIC_LINE_ITEM_INPUT_SCHEMA,
+  properties: {
+    ...PUBLIC_LINE_ITEM_INPUT_SCHEMA.properties,
+    item_id: {
+      ...PUBLIC_LINE_ITEM_INPUT_SCHEMA.properties.item_id,
+      type: ['string', 'null'],
+    },
+  },
+};
 
 const SUBSCRIPTION_DISCOUNT_INPUT_PROPERTIES = {
   discount_id: {
@@ -8623,10 +9226,10 @@ const PAYMENT_MUTATION_INPUT_PROPERTIES = {
   },
 };
 
+// external_id is optional, as on the API and on the other finance documents.
 const PAYMENT_CREATE_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: PAYMENT_MUTATION_INPUT_PROPERTIES,
-  required: ['external_id'],
 };
 
 const PAYMENT_RETRIEVE_INPUT_SCHEMA = {
@@ -8642,7 +9245,7 @@ const PAYMENT_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['payment_id'],
@@ -8715,7 +9318,7 @@ const PAYMENT_ALLOCATIONS_LIST_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['payment_id'],
@@ -8734,7 +9337,7 @@ const PAYMENT_ALLOCATIONS_UPDATE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
     allocations: {
       type: 'array',
@@ -8875,8 +9478,21 @@ const buildPrivateMessageThreadResult = (payload: Record<string, unknown>): Tool
   };
 };
 
-const buildPrivateMessageReplyResult = (payload: Record<string, unknown>): ToolCallResult => {
+// A reply the provider accepted but Sanka could not record yet has a null
+// message_id and a toast. Null fields are dropped so structured content still
+// matches the output schema, which types message_id as a string.
+const readMessageReplyPayload = (payload: Record<string, unknown>) => {
+  const meta = readRecord(payload['meta']);
   const data = readRecord(payload['data']) ?? {};
+  return {
+    data: Object.fromEntries(Object.entries(data).filter(([, value]) => value !== null)),
+    ctxID: readString(payload['ctx_id']) ?? readString(meta?.['ctx_id']) ?? undefined,
+    note: readString(readRecord(meta?.['toast'])?.['message']) ?? undefined,
+  };
+};
+
+const buildPrivateMessageReplyResult = (payload: Record<string, unknown>): ToolCallResult => {
+  const { data, ctxID, note } = readMessageReplyPayload(payload);
   const threadID = readString(data['thread_id']);
   const senderEmail = readString(data['sender_email']);
 
@@ -8884,28 +9500,64 @@ const buildPrivateMessageReplyResult = (payload: Record<string, unknown>): ToolC
     content: [
       {
         type: 'text',
-        text:
+        text: `${
           threadID ?
             `Replied to private message thread ${threadID}${senderEmail ? ` from ${senderEmail}` : ''}.`
-          : `Replied to private message thread${senderEmail ? ` from ${senderEmail}` : ''}.`,
+          : `Replied to private message thread${senderEmail ? ` from ${senderEmail}` : ''}.`
+        }${note ? ` ${note}` : ''}`,
       },
     ],
     structuredContent: {
       message: readString(payload['message']) ?? 'ok',
-      ctx_id: readString(payload['ctx_id']) ?? undefined,
+      ctx_id: ctxID,
       ...data,
+      ...(note ? { note } : undefined),
+    },
+  };
+};
+
+// SDK errors nest the API envelope as error.error.error; walk each level.
+const collectApiErrorCandidates = (error: unknown): Record<string, unknown>[] => {
+  const errorCandidates: Record<string, unknown>[] = [];
+  let errorCandidate = readRecord(error);
+  for (let depth = 0; errorCandidate && depth < 3; depth += 1) {
+    errorCandidates.push(errorCandidate);
+    errorCandidate = readRecord(errorCandidate['error']);
+  }
+  return errorCandidates;
+};
+
+// The API could not confirm whether the provider accepted the reply. Sending it
+// again could deliver a duplicate, so the agent must stop and ask the user.
+const buildMessageReplyDeliveryUnknownErrorResult = (error: unknown): ToolCallResult | undefined => {
+  const errorCandidates = collectApiErrorCandidates(error);
+  const apiError = errorCandidates.find((candidate) => readString(candidate['code']) === 'DELIVERY_UNKNOWN');
+  if (!apiError) {
+    return undefined;
+  }
+  const details = readRecord(apiError['details']) ?? {};
+  const message = readString(apiError['message']) ?? 'Delivery of this reply could not be confirmed.';
+  const requiredUserFacingReply =
+    'Tell the user this reply may already have been delivered, so it was not sent again. Ask them to check the Sent folder before deciding whether to send it again. Do not retry automatically.';
+  const meta = errorCandidates.map((candidate) => readRecord(candidate['meta'])).find(Boolean);
+
+  return {
+    content: [{ type: 'text', text: `${message} ${requiredUserFacingReply}` }],
+    isError: true,
+    structuredContent: {
+      ok: false,
+      status: 'delivery_unknown',
+      code: 'DELIVERY_UNKNOWN',
+      message,
+      delivery_status: readString(details['status']),
+      ctx_id: readString(meta?.['ctx_id']),
+      required_user_facing_reply: requiredUserFacingReply,
     },
   };
 };
 
 const buildMessageSenderConfirmationErrorResult = (error: unknown): ToolCallResult | undefined => {
-  const errorRecord = readRecord(error);
-  const errorCandidates: Record<string, unknown>[] = [];
-  let errorCandidate = errorRecord;
-  for (let depth = 0; errorCandidate && depth < 3; depth += 1) {
-    errorCandidates.push(errorCandidate);
-    errorCandidate = readRecord(errorCandidate['error']);
-  }
+  const errorCandidates = collectApiErrorCandidates(error);
   const apiError = errorCandidates.find((candidate) => {
     const candidateCode = readString(candidate['code']);
     return candidateCode === 'SENDER_CONFIRMATION_REQUIRED' || candidateCode === 'SENDER_IDENTITY_MISMATCH';
@@ -9038,19 +9690,24 @@ const buildWorkspaceMessageThreadResult = (payload: Record<string, unknown>): To
   const data = readRecord(payload['data']) ?? {};
   const title = readString(data['title']);
   const messages = Array.isArray(data['messages']) ? data['messages'] : [];
+  const stage = readString(readRecord(data['stage'])?.['name']);
+  const externalStatus = readString(readRecord(data['external_status'])?.['name']);
+  const statusLine =
+    stage ? ` Status ${stage}${externalStatus ? `; the customer sees ${externalStatus}` : ''}.` : '';
 
   return {
     content: [
       {
         type: 'text',
-        text:
+        text: `${
           title ?
             `Loaded shared workspace message thread "${title}" with ${messages.length} message${
               messages.length === 1 ? '' : 's'
             }.`
           : `Loaded shared workspace message thread with ${messages.length} message${
               messages.length === 1 ? '' : 's'
-            }.`,
+            }.`
+        }${statusLine}`,
       },
     ],
     structuredContent: {
@@ -9062,7 +9719,7 @@ const buildWorkspaceMessageThreadResult = (payload: Record<string, unknown>): To
 };
 
 const buildWorkspaceMessageReplyResult = (payload: Record<string, unknown>): ToolCallResult => {
-  const data = readRecord(payload['data']) ?? {};
+  const { data, ctxID, note } = readMessageReplyPayload(payload);
   const threadID = readString(data['thread_id']);
   const senderEmail = readString(data['sender_email']);
 
@@ -9070,18 +9727,20 @@ const buildWorkspaceMessageReplyResult = (payload: Record<string, unknown>): Too
     content: [
       {
         type: 'text',
-        text:
+        text: `${
           threadID ?
             `Replied to shared workspace message thread ${threadID}${
               senderEmail ? ` from ${senderEmail}` : ''
             }.`
-          : `Replied to shared workspace message thread${senderEmail ? ` from ${senderEmail}` : ''}.`,
+          : `Replied to shared workspace message thread${senderEmail ? ` from ${senderEmail}` : ''}.`
+        }${note ? ` ${note}` : ''}`,
       },
     ],
     structuredContent: {
       message: readString(payload['message']) ?? 'ok',
-      ctx_id: readString(payload['ctx_id']) ?? undefined,
+      ctx_id: ctxID,
       ...data,
+      ...(note ? { note } : undefined),
     },
   };
 };
@@ -9363,7 +10022,7 @@ const INVENTORY_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['inventory_id'],
@@ -9484,7 +10143,7 @@ const INVENTORY_TRANSACTION_RETRIEVE_INPUT_SCHEMA = {
     },
     language: {
       type: 'string',
-      description: 'Optional language override sent as Accept-Language.',
+      description: UNUSED_LANGUAGE_DESCRIPTION,
     },
   },
   required: ['transaction_id'],
@@ -9734,10 +10393,8 @@ const MAX_LIST_LIMIT = 100;
 const clampListLimit = (value: unknown, fallback: number): number =>
   Math.max(1, Math.min(MAX_LIST_LIMIT, Math.trunc(readNumber(value, fallback))));
 
-const DOCUMENT_PDF_DEFAULT_LANGUAGE = 'ja';
-
-const readDocumentPDFLanguage = (args: Record<string, unknown> | undefined): string =>
-  readString(args?.['language']) ?? DOCUMENT_PDF_DEFAULT_LANGUAGE;
+const readDocumentPDFLanguage = (args: Record<string, unknown> | undefined): string | undefined =>
+  readString(args?.['language']);
 
 const asStoredBinaryDownloadResult = (
   reqContext: McpRequestContext,
@@ -9941,6 +10598,11 @@ type WorkspaceIdentity = {
   workspace_name?: string;
 };
 
+type MemberIdentity = {
+  member_id?: string;
+  member_name?: string;
+};
+
 type PublicAuthWorkspaceOption = {
   id?: string;
   name?: string | null;
@@ -9975,6 +10637,13 @@ const workspaceIdentityFromSessionRecord = (
   return workspaceIdentityFromRecord(
     readRecord(record?.['current_workspace']) ?? readRecord(record?.['workspace']) ?? record,
   );
+};
+
+// workspace_user_id is the per-workspace id owner_id holds; the session's user.id is a different id.
+const memberIdentityFromSessionRecord = (record: Record<string, unknown> | undefined): MemberIdentity => {
+  const memberID = readString(readRecord(record?.['current_workspace'])?.['workspace_user_id']);
+  const memberName = readString(readRecord(record?.['user'])?.['name']);
+  return memberID ? { member_id: memberID, ...(memberName ? { member_name: memberName } : undefined) } : {};
 };
 
 const workspaceIdentityFromOauth = (reqContext: McpRequestContext): WorkspaceIdentity =>
@@ -10023,17 +10692,20 @@ const verifyExpectedWorkspaceForMutation = async ({
 const buildCurrentWorkspaceStructuredContent = ({
   authMode,
   connected,
+  member,
   message,
   workspace,
 }: {
   authMode: string;
   connected: boolean;
+  member: MemberIdentity;
   message: string;
   workspace: WorkspaceIdentity;
 }): Record<string, unknown> => ({
   connected,
   auth_mode: authMode,
   ...workspace,
+  ...member,
   message,
 });
 
@@ -10400,13 +11072,16 @@ const buildRecordQueryBody = (args: Record<string, unknown> | undefined) => {
   const objectType = readString(args?.['object_type']);
   const scope = readString(args?.['scope'] ?? args?.['source']);
   const provider = readString(args?.['provider']);
-  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
+  const accountRef = readString(args?.['account_ref'] ?? args?.['accountRef']);
+  // A workspace account ref is sent as channel_id too: production before Access Control reads only it.
+  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']) ?? channelIdOfRef(accountRef);
   const externalObjectType = readCustomObjectIdentifier(args);
   const body: Record<string, unknown> = {
     ...(objectType ? { object_type: objectType } : undefined),
     ...(scope ? { scope } : undefined),
     ...(provider ? { provider } : undefined),
     ...(channelID ? { channel_id: channelID } : undefined),
+    ...(accountRef ? { account_ref: accountRef } : undefined),
     ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
   };
   const select = readStringArray(args?.['select']);
@@ -10421,6 +11096,10 @@ const buildRecordQueryBody = (args: Record<string, unknown> | undefined) => {
   }
   if (filters.length) {
     body['filters'] = filters;
+  }
+  const associations = readStringArray(args?.['associations']);
+  if (associations.length) {
+    body['associations'] = associations.slice(0, 3);
   }
   if (mode) {
     body['mode'] = mode;
@@ -10453,7 +11132,9 @@ const buildRecordAggregateBody = (args: Record<string, unknown> | undefined) => 
   const objectType = readString(args?.['object_type']);
   const scope = readString(args?.['scope'] ?? args?.['source']);
   const provider = readString(args?.['provider']);
-  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
+  const accountRef = readString(args?.['account_ref'] ?? args?.['accountRef']);
+  // A workspace account ref is sent as channel_id too: production before Access Control reads only it.
+  const channelID = readString(args?.['channel_id'] ?? args?.['channelId']) ?? channelIdOfRef(accountRef);
   const externalObjectType = readCustomObjectIdentifier(args);
   const filters = buildRecordFilters(args?.['filters']);
   const mode = readString(args?.['mode']);
@@ -10466,6 +11147,7 @@ const buildRecordAggregateBody = (args: Record<string, unknown> | undefined) => 
     ...(scope ? { scope } : undefined),
     ...(provider ? { provider } : undefined),
     ...(channelID ? { channel_id: channelID } : undefined),
+    ...(accountRef ? { account_ref: accountRef } : undefined),
     ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
     metrics: metrics.length ? metrics : ['count'],
   };
@@ -10544,10 +11226,89 @@ const buildRecordMergeBody = (args: Record<string, unknown> | undefined) => {
 
 const readLowerString = (value: unknown): string | undefined => readString(value)?.toLowerCase();
 
-const recordQueryPathForBody = (_body: Record<string, unknown>): string => '/api/v2/public/records/query';
+// Record reads use the internal routes, not the frozen public alias. For Sanka rows they refuse a
+// name or label in an id or key filter (which the alias answers with no rows or, for not_equals,
+// with every row) and return a Sanka deal's amount, stage outcome, activity and risk fields. For
+// live integration rows they check the workspace account read with Access Control and take
+// account_ref (sanka-api docs/specs/integration-access §6); the alias does neither.
+const RECORD_QUERY_PATH = '/api/v2/records/query';
+const RECORD_AGGREGATE_PATH = '/api/v2/records/aggregate';
 
-const recordAggregatePathForBody = (_body: Record<string, unknown>): string =>
-  '/api/v2/public/records/aggregate';
+const liveReadPurpose = (verb: string, body: Record<string, unknown>): string =>
+  ['to', verb, 'live', readString(body['provider']), readString(body['object_type']) ?? 'records']
+    .filter(Boolean)
+    .join(' ');
+
+const isIntegrationRecordRead = (body: Record<string, unknown>): boolean =>
+  readLowerString(body['scope']) === 'integration' ||
+  Boolean(body['provider'] || body['channel_id'] || body['account_ref']);
+
+const withChannelOf = (ref: string): Record<string, unknown> => {
+  const channelID = channelIdOfRef(ref);
+  return channelID ? { channel_id: channelID } : {};
+};
+
+// list_companies and list_deals read live integration rows through query_records' route.
+// Malformed filters are left to the tool's own validation, which refuses them before any request.
+const integrationListApplies = (args: Record<string, unknown>): boolean => {
+  try {
+    return isIntegrationRecordRead(buildRecordQueryBody(args));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Posts a record read. A live integration read names the workspace account it reads, so it goes
+ * through Access Control's choice (ask or return the options) and names the account the answer
+ * came from; a Sanka read posts as before.
+ */
+const postRecordRead = async (
+  reqContext: McpRequestContext,
+  {
+    path,
+    body,
+    verb,
+    retryTool,
+  }: { path: string; body: Record<string, unknown>; verb: string; retryTool: string },
+): Promise<
+  { raw: Record<string, unknown>; accountRef?: string; remembered?: boolean } | { result: ToolCallResult }
+> => {
+  const post = async (requestBody: Record<string, unknown>) =>
+    (await reqContext.client.post(path, { body: requestBody })) as Record<string, unknown>;
+  if (!isIntegrationRecordRead(body)) return { raw: await post(body) };
+  const read = await runWithAccountChoice(reqContext, {
+    attempt: (ref) => post(ref ? { ...body, account_ref: ref, ...withChannelOf(ref) } : body),
+    named: Boolean(body['account_ref'] || body['channel_id']),
+    purpose: liveReadPurpose(verb, body),
+    lead: verb === 'count' ? 'Nothing was counted' : 'Nothing was read',
+    retryTool,
+  });
+  if ('result' in read) return read;
+  return {
+    raw: read.value,
+    ...(read.accountRef ? { accountRef: read.accountRef } : {}),
+    remembered: read.remembered === true,
+  };
+};
+
+// The channel the API reports a live read used, from its answer (not from the request).
+const reportedChannel = (raw: Record<string, unknown>): Record<string, unknown> => {
+  const data = readRecord(unwrapV2EnvelopeRecord(raw)?.data) ?? readRecord(raw) ?? {};
+  return { channel_id: data['channel_id'], channel_name: data['channel_name'] };
+};
+
+const withRecordAccountLine = (
+  result: ToolCallResult,
+  body: Record<string, unknown>,
+  read: { raw: Record<string, unknown>; accountRef?: string; remembered?: boolean },
+): ToolCallResult =>
+  isIntegrationRecordRead(body) ?
+    withAccountLine(result, reportedChannel(read.raw), {
+      sentRef: read.accountRef ?? readString(body['account_ref']),
+      remembered: read.remembered,
+    })
+  : result;
 
 const normalizeRecordMergePayload = (payload: Record<string, unknown>): Record<string, unknown> => {
   const envelope = unwrapV2EnvelopeRecord(payload);
@@ -10599,7 +11360,6 @@ const buildCustomObjectRecordMutationBody = (
 ): Record<string, unknown> => {
   const externalObjectType = readCustomObjectIdentifier(args);
   const data = readRecord(args?.['data']);
-  const associations = readRecord(args?.['associations']);
   const formSetID = readString(args?.['form_set_id'] ?? args?.['formSetId']);
   const propertySetID = readString(args?.['property_set_id'] ?? args?.['propertySetId']);
   const viewID = readString(args?.['view_id'] ?? args?.['viewId']);
@@ -10634,12 +11394,80 @@ const buildCustomObjectRecordMutationBody = (
   return {
     ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
     data: mergedData,
-    ...(associations ? { associations } : undefined),
     ...(formSetID ? { form_set_id: formSetID } : undefined),
     ...(propertySetID ? { property_set_id: propertySetID } : undefined),
     ...(viewID ? { view_id: viewID } : undefined),
   };
 };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Maps `associations` (targets keyed by association label id) onto the API's association
+// mutations, [{ definition_id, target_refs: [{ object_type, record_id, custom_object_id? }] }].
+// An absent or empty argument maps to no mutations.
+const buildCustomObjectRecordAssociations = (
+  value: unknown,
+): { associations: Array<Record<string, unknown>> } | { error: string } => {
+  if (value === undefined || value === null) {
+    return { associations: [] };
+  }
+  const targetsByLabel = readRecord(value);
+  if (!targetsByLabel) {
+    return { error: '`associations` must be an object keyed by association label id.' };
+  }
+  const associations: Array<Record<string, unknown>> = [];
+  for (const [labelID, targets] of Object.entries(targetsByLabel)) {
+    if (!UUID_PATTERN.test(labelID)) {
+      return {
+        error: `\`associations\` must be keyed by association label id (UUID), not "${labelID}". To link by label name, create the row and then call create_association with \`label\`.`,
+      };
+    }
+    const targetRefs: Array<Record<string, unknown>> = [];
+    for (const target of Array.isArray(targets) ? targets : [targets]) {
+      const ref = readRecord(target);
+      const objectType = readString(ref?.['object_type']);
+      const recordID = readString(ref?.['id']) ?? readString(ref?.['record_id']);
+      if (!objectType || !recordID) {
+        return { error: `Each target of association label ${labelID} needs \`object_type\` and \`id\`.` };
+      }
+      const customObjectID = readString(ref?.['custom_object_id']);
+      targetRefs.push({
+        object_type: objectType,
+        record_id: recordID,
+        ...(customObjectID ? { custom_object_id: customObjectID } : undefined),
+      });
+    }
+    associations.push({ definition_id: labelID, target_refs: targetRefs });
+  }
+  return { associations };
+};
+
+const CUSTOM_OBJECT_RECORD_STANDARD_PROPERTY_KEYS = new Set(['owner_id', 'row_id', 'usage_status']);
+
+// Maps `data` onto record properties the way the records route does (sanka-api
+// `_public_custom_object_properties`); the custom object route takes properties as given.
+const customObjectRecordProperties = (data: Record<string, unknown>): Record<string, unknown> => {
+  const properties: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    const propertyKey = key.trim();
+    if (!propertyKey) {
+      continue;
+    }
+    const isRecordProperty =
+      propertyKey.startsWith('standard:') ||
+      propertyKey.startsWith('custom_property:') ||
+      CUSTOM_OBJECT_RECORD_STANDARD_PROPERTY_KEYS.has(propertyKey);
+    properties[isRecordProperty ? propertyKey : `custom_property:${propertyKey}`] = value;
+  }
+  return properties;
+};
+
+const readCustomObjectUUID = (args: Record<string, unknown> | undefined): string | undefined =>
+  [
+    readString(args?.['custom_object_id']),
+    readString(args?.['customObjectId']),
+    readCustomObjectIdentifier(args),
+  ].find((identifier) => identifier !== undefined && UUID_PATTERN.test(identifier));
 
 const buildCustomObjectRecordMutationResult = ({
   toolName,
@@ -10677,12 +11505,16 @@ const normalizeRecordQueryPayload = (
   const page = readNumber(pagination?.['page'], readNumber(body['page'], 1));
   const limit = readNumber(pagination?.['page_size'], readNumber(body['limit'], rows.length || 25));
   const total = readNumber(pagination?.['total'], rows.length);
+  // A live integration read names the workspace account (channel) it read.
+  const channelID = readString(readRecord(envelope.data)?.['channel_id']) ?? readString(body['channel_id']);
+  const channelName = readString(readRecord(envelope.data)?.['channel_name']);
 
   return {
     object_type: body['object_type'] ?? 'records',
     scope: body['scope'] ?? 'sanka',
     ...(body['provider'] ? { provider: body['provider'] } : undefined),
-    ...(body['channel_id'] ? { channel_id: body['channel_id'] } : undefined),
+    ...(channelID ? { channel_id: channelID } : undefined),
+    ...(channelName ? { channel_name: channelName } : undefined),
     ...(body['external_object_type'] ? { external_object_type: body['external_object_type'] } : undefined),
     count: rows.length,
     total,
@@ -10778,12 +11610,33 @@ const buildRecordAggregateResult = (payload: Record<string, unknown>): ToolCallR
       `aggregate_records found ${candidateCount} duplicate candidate groups for ${objectType}.`
     : typeof count === 'number' ? `aggregate_records count for ${objectType}: ${count}`
     : `aggregate_records completed for ${objectType}.`;
+  // Grouped counts (Sanka companies and contacts) are listed in the text too, so a client that
+  // reads only the text sees them.
+  const groupBy = readString(payload['group_by']);
+  const groups = Array.isArray(payload['groups']) ? payload['groups'].map(readRecord) : [];
+  const groupLines =
+    groupBy ?
+      groups.map(
+        (group) =>
+          `- ${readString(group?.['label']) ?? readString(group?.['value']) ?? '(empty)'}: ${readNumber(
+            group?.['count'],
+            0,
+          )}`,
+      )
+    : [];
+  const groupCount = readNumber(payload['group_count'], groups.length);
+  const groupText =
+    groupBy ?
+      `\nBy ${groupBy} (${groupCount} group${groupCount === 1 ? '' : 's'}${
+        groupCount > groups.length ? `, top ${groups.length} shown` : ''
+      }):\n${groupLines.join('\n')}`
+    : '';
 
   return {
     content: [
       {
         type: 'text',
-        text: summary,
+        text: `${summary}${groupText}`,
       },
     ],
     structuredContent: payload,
@@ -10868,6 +11721,22 @@ const hasAssociationTargetRef = (params: Record<string, unknown>) =>
 
 const hasAssociationLabelRef = (params: Record<string, unknown>) =>
   Boolean(readString(params['label_id']) || readString(params['label']));
+
+// The API matches custom objects by UUID only: given a slug or name, a write fails (as a missing
+// label when looked up by label name) and a list finds no associations.
+const invalidAssociationCustomObjectIDResult = (
+  params: Record<string, unknown>,
+): ToolCallResult | undefined => {
+  for (const key of ['source_custom_object_id', 'target_custom_object_id']) {
+    const customObjectID = readString(params[key]);
+    if (customObjectID && !UUID_PATTERN.test(customObjectID)) {
+      return asErrorResult(
+        `\`${key}\` must be the custom object UUID (list_object_schemas returns it as id), not "${customObjectID}".`,
+      );
+    }
+  }
+  return undefined;
+};
 
 const associationEndpointLabel = (
   association: Record<string, unknown> | undefined,
@@ -11117,8 +11986,23 @@ const buildContactRetrieveParams = (args: Record<string, unknown> | undefined) =
   };
 };
 
+const contactPointList = (value: unknown) =>
+  Array.isArray(value) ?
+    value.flatMap((item) => {
+      const point = readRecord(item);
+      const pointValue = readString(point?.['value']);
+      if (!pointValue) return [];
+      const label = readString(point?.['label']);
+      return [{ value: pointValue, ...(label ? { label } : undefined) }];
+    })
+  : undefined;
+
 const buildContactMutationBody = (args: Record<string, unknown> | undefined) => {
   const body: Record<string, unknown> = {};
+  for (const key of ['additional_emails', 'additional_phone_numbers']) {
+    const points = contactPointList(args?.[key]);
+    if (points) body[key] = points;
+  }
   assignStringFields(body, args, [
     'channel_id',
     'company',
@@ -11194,7 +12078,9 @@ const buildExpenseRetrieveParams = (args: Record<string, unknown> | undefined) =
   };
 };
 
-const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => {
+const buildExpenseMutationBody = (
+  args: Record<string, unknown> | undefined,
+): { body?: Record<string, unknown>; error?: string } => {
   const body: Record<string, unknown> = {};
 
   if (typeof args?.['amount'] === 'number' && Number.isFinite(args['amount'])) {
@@ -11205,6 +12091,18 @@ const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => 
     body['base_currency'] = args['base_currency'];
   }
 
+  const dueDate = readString(args?.['due_date']);
+  const paymentDate = readString(args?.['payment_date']);
+  if (dueDate && paymentDate && dueDate !== paymentDate) {
+    return {
+      error: '`due_date` and `payment_date` refer to the same Payment Date field and must not conflict.',
+    };
+  }
+  const effectivePaymentDate = dueDate ?? paymentDate;
+  if (effectivePaymentDate) {
+    body['due_date'] = effectivePaymentDate;
+  }
+
   for (const key of [
     'company_external_id',
     'company_id',
@@ -11212,7 +12110,6 @@ const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => 
     'contact_id',
     'currency',
     'description',
-    'due_date',
     'external_id',
     'reimburse_date',
     'status',
@@ -11230,7 +12127,7 @@ const buildExpenseMutationBody = (args: Record<string, unknown> | undefined) => 
     };
   }
 
-  return body;
+  return { body };
 };
 
 const buildPagedWorkspaceParams = (args: Record<string, unknown> | undefined, defaultLimit = 10) => {
@@ -11391,7 +12288,7 @@ const normalizeContractTemplateListPayload = (
 
 const buildContractCreateFromTemplateBody = (args: Record<string, unknown> | undefined) => {
   const body: Record<string, unknown> = {};
-  assignStringFields(body, args, ['template_id', 'title']);
+  assignStringFields(body, args, ['template_id', 'template_name', 'title']);
   return body;
 };
 
@@ -11422,7 +12319,7 @@ const normalizeContractPlaceFieldRows = (
 ): Array<Record<string, unknown>> =>
   rows.map((row) => {
     const field: Record<string, unknown> = {};
-    assignStringFields(field, row, ['signer_id']);
+    assignStringFields(field, row, ['signer_id', 'field_type']);
     for (const key of ['left', 'top', 'width', 'height', 'page_width', 'page_height']) {
       const value = row[key];
       if (typeof value === 'number' && Number.isFinite(value)) {
@@ -11464,6 +12361,7 @@ const buildContractPlaceFieldsBody = (args: Record<string, unknown> | undefined)
   if (fields) {
     body['fields'] = normalizeContractPlaceFieldRows(fields);
   }
+  assignBooleanFields(body, args, ['auto_place_last_page']);
   return body;
 };
 
@@ -11487,9 +12385,26 @@ const buildPayrollPayslipDownloadParams = (args: Record<string, unknown> | undef
   return { runID, params };
 };
 
+// The public absence and attendance record routes read a record's fields from `properties`: a
+// standard field keyed `standard:<name>`, a custom field `custom_property:<field id>`. Fields sent
+// flat are ignored.
+const buildRecordPropertiesBody = (
+  standardFields: Record<string, unknown>,
+  customFields?: Record<string, unknown>,
+) => {
+  const properties: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(standardFields)) {
+    properties[`standard:${key}`] = value;
+  }
+  for (const [key, value] of Object.entries(customFields ?? {})) {
+    properties[key.startsWith('custom_property:') ? key : `custom_property:${key}`] = value;
+  }
+  return { properties };
+};
+
 const buildAbsenceMutationBody = (args: Record<string, unknown> | undefined) => {
-  const body: Record<string, unknown> = {};
-  assignStringFields(body, args, [
+  const fields: Record<string, unknown> = {};
+  assignStringFields(fields, args, [
     'worker_id',
     'start_date',
     'end_date',
@@ -11498,8 +12413,8 @@ const buildAbsenceMutationBody = (args: Record<string, unknown> | undefined) => 
     'requester_name',
     'note',
   ]);
-  assignIntegerFields(body, args, ['requested_by_user_id', 'approved_by_user_id']);
-  return body;
+  assignIntegerFields(fields, args, ['requested_by_user_id', 'approved_by_user_id']);
+  return buildRecordPropertiesBody(fields);
 };
 
 const buildAttendanceRecordListParams = (args: Record<string, unknown> | undefined) => {
@@ -11509,19 +12424,15 @@ const buildAttendanceRecordListParams = (args: Record<string, unknown> | undefin
 };
 
 const buildAttendanceRecordMutationBody = (args: Record<string, unknown> | undefined) => {
-  const body: Record<string, unknown> = {};
-  assignStringFields(body, args, ['external_id', 'name', 'control_time_mode']);
-  assignIntegerFields(body, args, ['assignee_user_id']);
-  assignBooleanFields(body, args, ['timetracker_toggle']);
+  const fields: Record<string, unknown> = {};
+  assignStringFields(fields, args, ['external_id', 'name', 'control_time_mode']);
+  assignIntegerFields(fields, args, ['assignee_user_id']);
+  assignBooleanFields(fields, args, ['timetracker_toggle']);
   const subtracks = readObjectArray(args?.['subtracks']);
   if (subtracks && subtracks.length > 0) {
-    body['subtracks'] = subtracks;
+    fields['subtracks'] = subtracks;
   }
-  const customFields = readRecord(args?.['custom_fields']);
-  if (customFields) {
-    body['custom_fields'] = customFields;
-  }
-  return body;
+  return buildRecordPropertiesBody(fields, readRecord(args?.['custom_fields']));
 };
 
 const buildPayrollProfileBody = (args: Record<string, unknown> | undefined) => {
@@ -11735,7 +12646,6 @@ const buildRecordMutationSummary = ({
 
 const buildIncentiveListParams = (args: Record<string, unknown> | undefined) => {
   const workspaceID = readString(args?.['workspace_id']);
-  const language = readString(args?.['language']);
   const rawLimit = readNumber(args?.['limit'], 25);
   const rawPage = readNumber(args?.['page'], 1);
   const limit = Math.max(1, Math.min(100, rawLimit));
@@ -11756,31 +12666,24 @@ const buildIncentiveListParams = (args: Record<string, unknown> | undefined) => 
   if (workspaceID) {
     params['workspace_id'] = workspaceID;
   }
-  if (language) {
-    params['Accept-Language'] = language;
-  }
   return { limit, page, params };
 };
 
 const buildIncentivePlanListParams = (args: Record<string, unknown> | undefined) => {
   const workspaceID = readString(args?.['workspace_id']);
-  const language = readString(args?.['language']);
   return {
     ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-    ...(language ? { 'Accept-Language': language } : undefined),
   };
 };
 
 const buildIncentiveCompanyOptionsParams = (args: Record<string, unknown> | undefined) => {
   const workspaceID = readString(args?.['workspace_id']);
-  const language = readString(args?.['language']);
   const q = readString(args?.['q']);
   const limit = Math.max(1, Math.min(100, readNumber(args?.['limit'], 30)));
   return {
     limit,
     ...(q ? { q } : undefined),
     ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-    ...(language ? { 'Accept-Language': language } : undefined),
   };
 };
 
@@ -12463,6 +13366,16 @@ const assignPublicLineItems = (
   return lineItems;
 };
 
+// Deal writes go to the Sanka deal unless target names a connected CRM.
+const targetsSankaDeal = (args: Record<string, unknown> | undefined) =>
+  (readString(args?.['target']) ?? 'sanka') === 'sanka';
+
+// workspace_id pins Sanka deal writes; the integration route has no workspace parameter.
+const invalidDealWorkspaceResult = (args: Record<string, unknown> | undefined) =>
+  readString(args?.['workspace_id']) && !targetsSankaDeal(args) ?
+    asErrorResult('`workspace_id` applies to Sanka deals only; omit it with target="integration".')
+  : undefined;
+
 const buildDealMutationBody = (args: Record<string, unknown> | undefined) => {
   const body: Record<string, unknown> = {};
   assignStringFields(body, args, [
@@ -12474,6 +13387,7 @@ const buildDealMutationBody = (args: Record<string, unknown> | undefined) => {
     'provider',
     'status',
     'target',
+    'workspace_id',
   ]);
   assignBooleanFields(body, args, ['confirm', 'dry_run']);
 
@@ -12485,7 +13399,19 @@ const buildDealMutationBody = (args: Record<string, unknown> | undefined) => {
   const externalID = readString(args?.['external_id']);
 
   if (caseStatus) {
-    body['caseStatus'] = caseStatus;
+    // Sanka deals accept case_status (stored as the stage), not caseStatus; integration
+    // targets map either spelling to the provider stage.
+    body['case_status'] = caseStatus;
+  }
+  if (Object.prototype.hasOwnProperty.call(args ?? {}, 'closed_at')) {
+    if (args?.['closed_at'] === null) {
+      body['closed_at'] = null;
+    } else {
+      const closedAt = readString(args?.['closed_at']);
+      if (closedAt) {
+        body['closed_at'] = closedAt;
+      }
+    }
   }
   if (companyExternalID) {
     body['companyExternalId'] = companyExternalID;
@@ -12725,6 +13651,7 @@ const buildLifecycleMutationSummary = ({
     readReference(payload['id_inv']) ||
     readString(payload['order_id']) ||
     readString(payload['invoice_id']) ||
+    readString(payload['item_id']) ||
     readString(payload['external_id']) ||
     entity;
   const usageStatus =
@@ -12742,7 +13669,7 @@ const buildLifecycleVerification = async ({
   expectedStatus,
   retrieve,
 }: {
-  entity: 'order' | 'invoice';
+  entity: 'order' | 'invoice' | 'item';
   id: string;
   params?: Record<string, unknown>;
   expectedStatus: string;
@@ -13077,7 +14004,7 @@ const buildDisbursementAllocationQueryParams = (args: Record<string, unknown> | 
     allocationID,
     params: {
       ...(externalID ? { external_id: externalID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13207,7 +14134,7 @@ const buildJournalListParams = (args: Record<string, unknown> | undefined) => {
       page,
       page_size: limit,
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13239,7 +14166,7 @@ const buildJournalStatementViewCreateBody = (args: Record<string, unknown> | und
     body,
     query: {
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13253,10 +14180,10 @@ const buildViewListParams = (args: Record<string, unknown> | undefined) => {
   return {
     object,
     params: {
-      ...(object ? { object } : undefined),
+      ...(object ? { object_type: object } : undefined),
       ...(customObjectID ? { custom_object_id: customObjectID } : undefined),
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13269,7 +14196,7 @@ const buildViewRetrieveParams = (args: Record<string, unknown> | undefined) => {
     viewID,
     params: {
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13280,22 +14207,10 @@ const buildViewMutationBody = (args: Record<string, unknown> | undefined) => {
   const customObjectID = readString(args?.['custom_object_id'] ?? args?.['customObjectId']);
   const name = readString(args?.['name'] ?? args?.['title']);
   const viewType = readString(args?.['view_type'] ?? args?.['viewType'] ?? args?.['view']);
-  const sortOrderBy = readString(args?.['sort_order_by'] ?? args?.['sortOrderBy'] ?? args?.['order_by']);
-  const sortOrderMethod = readString(
-    args?.['sort_order_method'] ?? args?.['sortOrderMethod'] ?? args?.['sort_method'],
-  );
   const workspaceID = readString(args?.['workspace_id']);
   const language = readString(args?.['language']);
   const isPrivate = readBoolean(args?.['is_private'] ?? args?.['isPrivate'] ?? args?.['private']);
-  const columns = readStringArray(args?.['columns']);
-  const filters =
-    Array.isArray(args?.['filters']) ?
-      (args?.['filters'] as unknown[])
-        .map((entry) => readRecord(entry))
-        .filter((entry): entry is Record<string, unknown> => Boolean(entry))
-    : [];
-  const formData = readRecord(args?.['form_data'] ?? args?.['formData']);
-  const pagination = args?.['pagination'];
+  const columns = readStringArray(args?.['columns'] ?? args?.['column_field_ids']);
 
   if (object) {
     body['object'] = object;
@@ -13314,23 +14229,168 @@ const buildViewMutationBody = (args: Record<string, unknown> | undefined) => {
     body['columns'] = columns;
     body['column_field_ids'] = columns;
   }
-  if (typeof pagination === 'number' && Number.isInteger(pagination)) body['pagination'] = pagination;
   if (isPrivate !== undefined) {
     body['is_private'] = isPrivate;
     body['visibility'] = isPrivate ? 'private' : 'workspace';
   }
-  if (sortOrderBy) body['sort_order_by'] = sortOrderBy;
-  if (sortOrderMethod) body['sort_order_method'] = sortOrderMethod;
-  if (filters.length > 0) body['filters'] = filters;
-  if (formData) body['form_data'] = formData;
 
   return {
     body,
     query: {
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
+};
+
+// The only body fields PATCH /api/v2/views/{view_id} reads. It ignores every
+// other field, columns included, and refuses a body without one of these.
+const VIEW_METADATA_FIELDS = ['name', 'title', 'view_type', 'mode', 'is_private', 'visibility'];
+
+const VIEW_FORM_DATA_ERROR =
+  '`form_data` is not supported: no saved view route reads it, so nothing was saved. Use name, view_type, is_private, columns, filters, sort_order_by, sort_order_method or pagination instead.';
+
+const hasViewFormData = (args: Record<string, unknown> | undefined): boolean =>
+  args?.['form_data'] !== undefined || args?.['formData'] !== undefined;
+
+// The saved view under this tool's own argument names, so the tool's
+// confirmation can set each requested field beside what the view now holds.
+const viewRecordPreview = (view: Record<string, unknown>): Record<string, unknown> => {
+  const data = readRecord(view['data']) ?? {};
+  const filter = readRecord(view['filter']) ?? {};
+  return {
+    name: data['title'],
+    view_type: data['mode'],
+    is_private: data['visibility'] === 'private',
+    columns: data['column_field_ids'],
+    filters: filter['expressions'],
+    sort_order_by: filter['sort_field_id'],
+    sort_order_method: filter['sort_direction'],
+    pagination: filter['page_size'],
+  };
+};
+
+const readSavedViewColumns = (response: unknown): string[] =>
+  (readRecordList(normalizeViewDetailPayload(response as Record<string, unknown>)['columns']) ?? []).flatMap(
+    (column) => readString(column['field_id']) ?? [],
+  );
+
+// The columns route saves a field id's canonical form (`name` as `standard:name`),
+// so a saved column can read differently from the request; a different count
+// means one was dropped.
+const droppedViewColumns = (requested: string[], saved: string[]): string[] =>
+  saved.length === requested.length ?
+    []
+  : requested.filter((column) => !saved.some((field) => field === column || field.endsWith(`:${column}`)));
+
+const describeDroppedViewColumns = (dropped: string[], saved: string[]): string =>
+  `these columns were NOT saved: ${dropped.join(', ')}. It now shows ${
+    saved.join(', ') || 'its default columns'
+  }`;
+
+const describeSavedViewFilter = (filter: Record<string, unknown>): string => {
+  const savedCount = Array.isArray(filter['expressions']) ? filter['expressions'].length : 0;
+  const sortField = readString(filter['sort_field_id']);
+  const sortText = sortField ? `${sortField} ${readString(filter['sort_direction']) ?? ''}`.trim() : 'none';
+  return `Saved filters: ${savedCount}; sort: ${sortText}.`;
+};
+
+// Filters, sort and page size live on the view's filter record. The view
+// create/update routes ignore them; only PUT /api/v2/views/{view_id}/filter
+// saves them. Returns undefined when the call changes none of them.
+const buildViewFilterUpdate = (
+  args: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined => {
+  const update: Record<string, unknown> = {};
+  const filters = args?.['filters'];
+  if (Array.isArray(filters)) {
+    update['expressions'] = filters
+      .map((entry) => readRecord(entry))
+      .filter((entry): entry is Record<string, unknown> => Boolean(entry))
+      .map((filter) => {
+        // A SearchFilterExpression takes both `between` bounds as one list value.
+        const value2 = filter['value2'];
+        const value = value2 === undefined || value2 === null ? filter['value'] : [filter['value'], value2];
+        return {
+          field: { field_id: readString(filter['field']) },
+          operator: readString(filter['operator']) ?? 'equals',
+          ...(value === undefined ? undefined : { value }),
+        };
+      });
+  }
+  const sortFieldID = readString(args?.['sort_order_by'] ?? args?.['sortOrderBy'] ?? args?.['order_by']);
+  const sortDirection = readString(
+    args?.['sort_order_method'] ?? args?.['sortOrderMethod'] ?? args?.['sort_method'],
+  );
+  const pagination = args?.['pagination'];
+  if (sortFieldID) update['sort_field_id'] = sortFieldID;
+  if (sortDirection) update['sort_direction'] = sortDirection;
+  if (typeof pagination === 'number' && Number.isInteger(pagination)) update['page_size'] = pagination;
+  return Object.keys(update).length > 0 ? update : undefined;
+};
+
+// The filter PUT replaces the whole record, so the parts this call does not
+// change are copied from the current record. `view` is the view this tool call
+// already created or updated; when it is set and the save fails, the result
+// says the view exists without the requested filters instead of hiding it.
+const saveViewFilter = async ({
+  reqContext,
+  viewID,
+  query,
+  update,
+  view,
+  action,
+}: {
+  reqContext: McpRequestContext;
+  viewID: string;
+  query: Record<string, unknown>;
+  update: Record<string, unknown>;
+  view: Record<string, unknown> | undefined;
+  action: 'Created' | 'Updated';
+}): Promise<ToolCallResult> => {
+  const path = `/api/v2/views/${encodeURIComponent(viewID)}/filter`;
+  try {
+    const current: Record<string, unknown> =
+      readRecord(view?.['filter']) ??
+      readRecord(
+        normalizeViewDetailPayload((await reqContext.client.get(path, { query })) as Record<string, unknown>)[
+          'filter'
+        ],
+      ) ??
+      {};
+    const { expressions, sort_field_id, sort_direction, archive_mode, page_size } = current;
+    const saved = normalizeViewDetailPayload(
+      (await reqContext.client.put(path, {
+        body: { expressions, sort_field_id, sort_direction, archive_mode, page_size, ...update },
+        query,
+      })) as Record<string, unknown>,
+    );
+    const savedFilter = readRecord(saved['filter']) ?? {};
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `${action} saved view ${viewID}. ${describeSavedViewFilter(savedFilter)}`,
+        },
+      ],
+      structuredContent: { ...(view ?? { view_id: viewID, ctx_id: saved['ctx_id'] }), filter: savedFilter },
+    };
+  } catch (error) {
+    if (!view) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `${action} saved view ${viewID}, but its filters and sort were NOT saved: ${message} The view exists without the requested filters and sort; retry with update_view and view_id ${viewID} instead of creating the view again.`,
+        },
+      ],
+      isError: true,
+      structuredContent: { ...view, filter_saved: false, filter_error: message },
+    };
+  }
 };
 
 const buildReportListParams = (args: Record<string, unknown> | undefined) => {
@@ -13429,11 +14489,13 @@ const buildInvoiceRetrieveParams = (args: Record<string, unknown> | undefined) =
   const invoiceID = readString(args?.['invoice_id']);
   const externalID = readString(args?.['external_id']);
   const language = readString(args?.['language']);
+  const query = externalID ? { external_id: externalID } : {};
 
   return {
     invoiceID,
+    query,
     params: {
-      ...(externalID ? { external_id: externalID } : undefined),
+      ...query,
       ...(language ? { 'Accept-Language': language } : undefined),
     },
   };
@@ -13481,7 +14543,7 @@ const buildInvoiceEmailBody = (args: Record<string, unknown> | undefined) => {
     args?.['schedule_draft_message_id'] ?? args?.['scheduleDraftMessageId'],
   );
   const externalID = readString(args?.['external_id']);
-  const language = readDocumentPDFLanguage(args);
+  const language = readString(args?.['language']) ?? 'ja';
   const additionalPdfAttachments =
     Array.isArray(additionalPdfAttachmentsRaw) ?
       additionalPdfAttachmentsRaw
@@ -13805,12 +14867,9 @@ const buildPropertyListParams = (args: Record<string, unknown> | undefined) => {
   const channelID = readString(args?.['channel_id'] ?? args?.['channelId']);
   const externalObjectType = readString(args?.['external_object_type'] ?? args?.['externalObjectType']);
   const search = readString(args?.['search']);
-  const rawLimit = readNumber(args?.['limit'], 25);
-  const limit = Math.max(1, Math.min(100, rawLimit));
 
   return {
     objectName,
-    limit,
     params: {
       ...(customOnly !== undefined ? { custom_only: customOnly } : undefined),
       ...(customObjectID ? { custom_object_id: customObjectID } : undefined),
@@ -13820,8 +14879,11 @@ const buildPropertyListParams = (args: Record<string, unknown> | undefined) => {
       ...(channelID ? { channel_id: channelID } : undefined),
       ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
       ...(search ? { search } : undefined),
+      // The API pages the list itself, so it needs the tool's page size and page.
+      limit: clampListLimit(args?.['limit'], 25),
+      page: Math.max(1, Math.trunc(readNumber(args?.['page'], 1))),
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13855,7 +14917,7 @@ const buildPropertyRetrieveParams = (args: Record<string, unknown> | undefined) 
       ...(channelID ? { channel_id: channelID } : undefined),
       ...(externalObjectType ? { external_object_type: externalObjectType } : undefined),
       ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -13891,6 +14953,7 @@ const buildPropertyMutationBody = (args: Record<string, unknown> | undefined) =>
   assignIntegerFields(body, args, ['order']);
 
   const choiceValues = args?.['choice_values'];
+  const addChoiceValues = args?.['add_choice_values'];
   const conditionalChoiceMapping = readRecord(args?.['conditional_choice_mapping']);
   const tagValues = args?.['tag_values'];
   const options = args?.['options'];
@@ -13915,6 +14978,15 @@ const buildPropertyMutationBody = (args: Record<string, unknown> | undefined) =>
     const choiceValueRecord = readRecord(choiceValues);
     if (choiceValueRecord) {
       body['choice_values'] = choiceValueRecord;
+    }
+  }
+
+  if (Array.isArray(addChoiceValues)) {
+    body['add_choice_values'] = readStringArray(addChoiceValues);
+  } else {
+    const addChoiceValueRecord = readRecord(addChoiceValues);
+    if (addChoiceValueRecord) {
+      body['add_choice_values'] = addChoiceValueRecord;
     }
   }
 
@@ -14005,6 +15077,100 @@ const buildPropertyDeleteParams = (args: Record<string, unknown> | undefined) =>
   };
 };
 
+// The property create and update routes write a line-item property when the body carries this.
+const LINE_ITEM_PROPERTY_EDITOR_VARIANT = 'line_item_property';
+
+type PropertiesClient = McpRequestContext['client']['public']['properties'];
+type LineItemProperty = Awaited<ReturnType<PropertiesClient['listLineItemProperties']>>[number];
+
+const isLineItemPropertyRequest = (args: Record<string, unknown> | undefined): boolean =>
+  readBoolean(args?.['line_item']) === true;
+
+// A provider or integration target would send the definition to the connected CRM as an ordinary
+// property, and line-item properties have no dry run.
+const lineItemPropertyRoutingError = (args: Record<string, unknown> | undefined): string | undefined => {
+  const target = readLowerString(args?.['target']);
+  const scope = readLowerString(args?.['scope'] ?? args?.['source']);
+  const routedElsewhere =
+    readString(args?.['provider']) !== undefined ||
+    (target !== undefined && target !== 'sanka') ||
+    (scope !== undefined && scope !== 'sanka') ||
+    readBoolean(args?.['dry_run']) === true;
+  return routedElsewhere ?
+      '`line_item` properties exist only in Sanka; omit provider, dry_run, and an integration target or scope.'
+    : undefined;
+};
+
+const findLineItemProperty = async (
+  properties: PropertiesClient,
+  objectName: string,
+  propertyRef: string,
+  language?: string,
+): Promise<LineItemProperty | undefined> => {
+  const rows = await properties.listLineItemProperties(objectName, language ? { language } : undefined);
+  return (
+    rows.find((row) => row.id === propertyRef || row.internal_name === propertyRef) ??
+    rows.find((row) => row.name === propertyRef)
+  );
+};
+
+const lineItemPropertyNotFound = (objectName: string, propertyRef: string): ToolCallResult =>
+  asErrorResult(
+    `No ${objectName} line-item property matches \`${propertyRef}\`. List them with list_properties and line_item=true.`,
+  );
+
+// An update rewrites the item property a reference_item_property column shows, so keep the current one.
+const lineItemPropertyMutationFields = (
+  args: Record<string, unknown> | undefined,
+  current?: LineItemProperty,
+): Record<string, unknown> => {
+  const referenceItemProperty =
+    readString(args?.['reference_item_property']) ?? readString(current?.reference_item_property);
+  return {
+    editor_variant: LINE_ITEM_PROPERTY_EDITOR_VARIANT,
+    ...(referenceItemProperty ? { reference_item_property: referenceItemProperty } : undefined),
+  };
+};
+
+// The line-item settings return every property of the object, so the tool filters and pages them.
+const listLineItemProperties = async (
+  properties: PropertiesClient,
+  objectName: string,
+  args: Record<string, unknown> | undefined,
+): Promise<ToolCallResult> => {
+  const routingError = lineItemPropertyRoutingError(args);
+  if (routingError) {
+    return asErrorResult(routingError);
+  }
+  const language = readString(args?.['language']);
+  const search = readLowerString(args?.['search']);
+  const matched = (
+    await properties.listLineItemProperties(objectName, language ? { language } : undefined)
+  ).filter(
+    (row) => !search || [row.name, row.internal_name].some((value) => value?.toLowerCase().includes(search)),
+  );
+  const limit = clampListLimit(args?.['limit'], 25);
+  const page = Math.max(1, Math.trunc(readNumber(args?.['page'], 1)));
+  const data = matched
+    .slice((page - 1) * limit, page * limit)
+    .map((row) => row as unknown as Record<string, unknown>);
+  const hasNext = page * limit < matched.length;
+  return buildListResult({
+    label: 'line-item properties',
+    payload: {
+      count: data.length,
+      data,
+      has_next: hasNext,
+      message:
+        `Returned ${data.length} of ${matched.length} ${objectName} line-item properties.` +
+        (hasNext ? ` Request page ${page + 1} for the next page.` : ''),
+      page,
+      total: matched.length,
+    },
+    previewKeys: ['name', 'internal_name', 'id'],
+  });
+};
+
 const readArrayPayload = (payload: unknown): Array<Record<string, unknown>> => {
   if (Array.isArray(payload)) {
     return payload.map((row) => readRecord(row) ?? {}).filter(Boolean);
@@ -14073,7 +15239,7 @@ const buildApprovalRequestBody = (args: Record<string, unknown> | undefined) => 
   if (recordID) {
     body['record_id'] = recordID;
   }
-  assignStringFields(body, args, ['title', 'description', 'requested_action', 'idempotency_key', 'language']);
+  assignStringFields(body, args, ['title', 'description', 'requested_action', 'idempotency_key']);
   const approverUserIDs = readStringArray(args?.['approver_user_ids']);
   if (approverUserIDs.length > 0) {
     body['approver_user_ids'] = approverUserIDs;
@@ -14085,19 +15251,41 @@ const buildApprovalRequestBody = (args: Record<string, unknown> | undefined) => 
   return { objectName, recordID, body };
 };
 
-const buildRecordApprovalsQuery = (args: Record<string, unknown> | undefined) => {
-  const { objectName, params } = buildRuleSettingsQuery(args);
-  const recordID = readString(args?.['record_id'] ?? args?.['recordId']);
-  if (recordID) {
-    params['record_id'] = recordID;
-  }
-  return { objectName, recordID, params };
-};
-
-const buildApprovalMutationQuery = (args: Record<string, unknown> | undefined) => {
+const buildApprovalCreateQuery = (args: Record<string, unknown> | undefined) => {
   const params: Record<string, unknown> = {};
   assignStringFields(params, args, ['workspace_id']);
   return params;
+};
+
+// The list, approve and reject routes read X-Workspace-Code and no workspace_id param, and there a
+// bearer token can act in any workspace its user belongs to. The create route refuses a workspace
+// other than the token's, so these refuse it here and send the pin where their route reads it.
+const resolveApprovalWorkspacePin = ({
+  reqContext,
+  args,
+}: {
+  reqContext: McpRequestContext;
+  args: Record<string, unknown> | undefined;
+}):
+  | { error: ToolCallResult; headers?: undefined }
+  | { error?: undefined; headers?: Record<string, string> } => {
+  const workspaceID = readString(args?.['workspace_id']);
+  if (!workspaceID) {
+    return {};
+  }
+  const session = reqContext.auth?.oauth;
+  if (
+    session?.workspace_id &&
+    workspaceID !== session.workspace_id &&
+    workspaceID !== session.workspace_code
+  ) {
+    return {
+      error: asErrorResult(
+        'The requested workspace differs from the authenticated workspace. Connect to the intended workspace and use its pinned UUID.',
+      ),
+    };
+  }
+  return { headers: { 'X-Workspace-Code': workspaceID } };
 };
 
 const buildLockRuleBody = (args: Record<string, unknown> | undefined) => {
@@ -15159,7 +16347,7 @@ const buildPaymentAllocationsParams = (args: Record<string, unknown> | undefined
     paymentID,
     params: {
       ...(externalID ? { external_id: externalID } : undefined),
-      ...(language ? { 'Accept-Language': language } : undefined),
+      ...(language ? { language } : undefined),
     },
   };
 };
@@ -15530,36 +16718,25 @@ const buildCompanyPriceTableMutationSummary = (payload: Record<string, unknown>)
   return 'Updated company price-table settings.';
 };
 
+const RECONNECT_INSTRUCTIONS =
+  "Sanka uses standard MCP OAuth. To connect or switch accounts, reconnect the Sanka MCP server in the AI client's MCP settings; the client opens Sanka's sign-in page. Then retry the original request.";
+
 const buildReconnectMetadata = ({
-  connectScopes,
   reqContext,
-  requiredScopes,
 }: {
-  connectScopes?: string[] | undefined;
   reqContext: McpRequestContext;
-  requiredScopes?: string[] | undefined;
 }): Record<string, unknown> | undefined => {
   const oauth = reqContext.auth?.oauth;
   if (!oauth) {
     return undefined;
   }
 
-  const reconnectScopes = connectScopes ?? requiredScopes;
-  const connectUrl = oauth.connectUrlForScopes?.(reconnectScopes);
   const clientName = reqContext.mcpClientInfo?.name?.trim();
   return {
     ...(clientName ? { client_name: clientName } : {}),
-    ...(connectUrl ?
-      {
-        connect_url: connectUrl,
-        connect_scopes: normalizeMcpConnectScopes(reconnectScopes),
-        ...buildMcpConnectStructuredReply(connectUrl),
-      }
-    : undefined),
     resource_url: oauth.resourceUrl,
-    reconnect_mode: 'connect_sanka',
-    reconnect_instructions:
-      'The assistant must include required_user_facing_reply in the next visible response. Do not omit the Connect Sanka URL, hide it behind a short label, abbreviate the token, or only tell the user to reconnect. Then retry the original request.',
+    reconnect_mode: 'oauth',
+    reconnect_instructions: RECONNECT_INSTRUCTIONS,
   };
 };
 
@@ -15569,23 +16746,7 @@ const buildReconnectVisibleMessage = ({
 }: {
   message: string;
   reconnectMetadata?: Record<string, unknown> | undefined;
-}): string => {
-  if (!reconnectMetadata) {
-    return message;
-  }
-
-  return [
-    message,
-    typeof reconnectMetadata['connect_url'] === 'string' ?
-      `Connect Sanka: ${buildMcpConnectMarkdownLink(reconnectMetadata['connect_url'])}`
-    : undefined,
-    typeof reconnectMetadata['connect_url'] === 'string' ?
-      `Required user-facing reply: ${buildMcpConnectUserFacingReply(reconnectMetadata['connect_url'])}`
-    : undefined,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-};
+}): string => (reconnectMetadata ? `${message}\n\n${RECONNECT_INSTRUCTIONS}` : message);
 
 const buildAuthStatusChallenge = ({
   connected = false,
@@ -15602,7 +16763,7 @@ const buildAuthStatusChallenge = ({
   reqContext: McpRequestContext;
   requiredScopes?: string[] | undefined;
 }): ToolCallResult => {
-  const reconnectMetadata = buildReconnectMetadata({ connectScopes, reqContext, requiredScopes });
+  const reconnectMetadata = buildReconnectMetadata({ reqContext });
 
   return {
     content: [{ type: 'text', text: buildReconnectVisibleMessage({ message, reconnectMetadata }) }],
@@ -15634,7 +16795,7 @@ const buildConnectedAuthStatusResult = ({
   requiredScopes?: string[] | undefined;
 }): ToolCallResult => {
   const oauth = reqContext.auth?.oauth;
-  const reconnectMetadata = buildReconnectMetadata({ connectScopes, reqContext, requiredScopes });
+  const reconnectMetadata = buildReconnectMetadata({ reqContext });
   const workspace = workspaceIdentityFromOauth(reqContext);
 
   return {
@@ -15654,7 +16815,7 @@ const buildConnectedAuthStatusResult = ({
 };
 
 const CONNECT_SANKA_PROMPT_MESSAGE =
-  'Sanka CRM is not connected yet. Open the Connect Sanka URL, finish connecting, then retry.';
+  "Sanka is not connected yet. Connect the Sanka MCP server in the AI client's MCP settings (OAuth sign-in), then retry.";
 
 const requestedScopesFromArgs = (args: Record<string, unknown> | undefined): string[] =>
   [...new Set(readStringArray(args?.['required_scopes']))].sort();
@@ -15690,7 +16851,7 @@ export const crmConnectSankaTool: McpTool = {
     name: 'connect_sanka',
     title: 'Connect Sanka CRM',
     description:
-      'Start or resume the Connect Sanka session flow. Use this when the user explicitly asks to connect or reconnect Sanka.',
+      "Show how this AI client is connected to Sanka and how to reconnect. Sanka uses standard MCP OAuth: the AI client signs in through Sanka's own page, so this tool returns no link. Use it only when the user asks to connect, reconnect or switch accounts.",
     inputSchema: AUTH_STATUS_INPUT_SCHEMA,
     outputSchema: AUTH_STATUS_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'noauth' }],
@@ -15734,7 +16895,7 @@ export const crmConnectSankaTool: McpTool = {
     }
 
     return buildConnectedAuthStatusResult({
-      message: 'Sanka CRM is already connected through this MCP session.',
+      message: 'Sanka is already connected to this AI client through Sanka OAuth.',
       requiredScopes,
       reqContext,
     });
@@ -15793,7 +16954,7 @@ export const crmAuthStatusTool: McpTool = {
     }
 
     return buildConnectedAuthStatusResult({
-      message: 'Sanka CRM is connected through this MCP session.',
+      message: 'Sanka is connected to this AI client through Sanka OAuth.',
       requiredScopes,
       reqContext,
     });
@@ -15813,7 +16974,7 @@ export const crmCurrentWorkspaceTool: McpTool = {
     name: 'current_workspace',
     title: 'Get current Sanka workspace',
     description:
-      'Return the Sanka workspace currently bound to this MCP session, including workspace_name, workspace_code, and internal workspace_id. Use this to verify workspace context before live Sanka operations.',
+      'Return the Sanka workspace currently bound to this MCP session, including workspace_name, workspace_code, and internal workspace_id, and the signed-in member as member_id and member_name. Use this to verify workspace context before live Sanka operations. To read the person\'s own records ("my deals"), filter on owner_id equals member_id and report what comes back, even when it is nothing. member_id differs per workspace, so read it again after switch_workspace.',
     inputSchema: { type: 'object', properties: {} },
     outputSchema: CURRENT_WORKSPACE_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -15839,7 +17000,6 @@ export const crmCurrentWorkspaceTool: McpTool = {
     const workspace = workspaceIdentityFromSessionRecord(data);
     updateResolvedClientAuthWorkspace({
       auth: reqContext.auth,
-      mcpSessionId: reqContext.mcpSessionId,
       workspace,
     });
     const authMode = readString(data?.['auth_mode']) ?? reqContext.auth?.authMode ?? 'oauth_bearer';
@@ -15853,6 +17013,7 @@ export const crmCurrentWorkspaceTool: McpTool = {
       structuredContent: buildCurrentWorkspaceStructuredContent({
         authMode,
         connected: true,
+        member: memberIdentityFromSessionRecord(data),
         message,
         workspace,
       }),
@@ -15902,7 +17063,6 @@ export const crmListWorkspacesTool: McpTool = {
     const currentWorkspace = workspaceIdentityFromSessionRecord(data);
     updateResolvedClientAuthWorkspace({
       auth: reqContext.auth,
-      mcpSessionId: reqContext.mcpSessionId,
       workspace: currentWorkspace,
     });
     const message = `Returned ${availableWorkspaces.length} available Sanka workspaces.`;
@@ -16004,7 +17164,6 @@ export const crmSwitchWorkspaceTool: McpTool = {
     };
     updateResolvedClientAuthWorkspace({
       auth: reqContext.auth,
-      mcpSessionId: reqContext.mcpSessionId,
       workspace: currentWorkspace,
     });
     const message = `Switched Sanka workspace to ${currentWorkspaceLabel(currentWorkspace)}.`;
@@ -16297,11 +17456,18 @@ export const crmQueryRecordsTool: McpTool = {
       return asErrorResult('`object_type` is required.');
     }
 
-    const payload = (await reqContext.client.post(recordQueryPathForBody(body), {
+    const read = await postRecordRead(reqContext, {
+      path: RECORD_QUERY_PATH,
       body,
-    })) as Record<string, unknown>;
-
-    return buildRecordQueryResult(normalizeRecordQueryPayload(payload, body));
+      verb: 'read',
+      retryTool: 'query_records',
+    });
+    if ('result' in read) return read.result;
+    return withRecordAccountLine(
+      buildRecordQueryResult(normalizeRecordQueryPayload(read.raw, body)),
+      body,
+      read,
+    );
   },
 };
 
@@ -16318,7 +17484,7 @@ export const crmAggregateRecordsTool: McpTool = {
     name: 'aggregate_records',
     title: 'Aggregate records',
     description:
-      'Compute counts and grouped counts for Sanka or live integration records with server-side filters. Use scope="integration" with provider="hubspot" or provider="salesforce" for provider-side counts. For “how many”, totals, or empty-field count questions, use this tool instead of paging through list_* results.',
+      'Count Sanka or live integration records with server-side filters. Use scope="integration" with provider="hubspot" or provider="salesforce" for provider-side counts. For “how many”, totals, or empty-field count questions, use this tool instead of paging through list_* results. For Sanka companies and contacts, group_by counts per owner, status, record source, list or custom property in one call; for other objects, call it once per value with a filter. A list\'s member count is also in list_record_lists.',
     inputSchema: RECORD_AGGREGATE_INPUT_SCHEMA,
     outputSchema: RECORD_AGGREGATE_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -16348,11 +17514,18 @@ export const crmAggregateRecordsTool: McpTool = {
       return asErrorResult('`object_type` is required.');
     }
 
-    const payload = (await reqContext.client.post(recordAggregatePathForBody(body), {
+    const read = await postRecordRead(reqContext, {
+      path: RECORD_AGGREGATE_PATH,
       body,
-    })) as Record<string, unknown>;
-
-    return buildRecordAggregateResult(normalizeRecordAggregatePayload(payload, body));
+      verb: 'count',
+      retryTool: 'aggregate_records',
+    });
+    if ('result' in read) return read.result;
+    return withRecordAccountLine(
+      buildRecordAggregateResult(normalizeRecordAggregatePayload(read.raw, body)),
+      body,
+      read,
+    );
   },
 };
 
@@ -16477,7 +17650,7 @@ export const crmCreateCustomObjectRecordTool: McpTool = {
     name: 'create_custom_object_record',
     title: 'Create custom object record',
     description:
-      'Create a Sanka custom object row. Set custom_object or custom_object_slug to the custom object slug/internal key or id. Use data keys as field names, internal_name values, or field UUIDs.',
+      'Create a Sanka custom object row. Set custom_object or custom_object_slug to the custom object slug/internal key or id. Use data keys as field names, internal_name values, or field UUIDs. To link the new row to other records in the same call, pass associations with custom_object_id.',
     inputSchema: CUSTOM_OBJECT_RECORD_CREATE_INPUT_SCHEMA,
     outputSchema: CUSTOM_OBJECT_RECORD_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -16501,10 +17674,36 @@ export const crmCreateCustomObjectRecordTool: McpTool = {
     if (!body['external_object_type']) {
       return asErrorResult('`custom_object` or `custom_object_slug` is required.');
     }
+    const mapped = buildCustomObjectRecordAssociations(args?.['associations']);
+    if ('error' in mapped) {
+      return asErrorResult(`${mapped.error} Nothing was created.`);
+    }
 
-    const payload = (await reqContext.client.post('/api/v2/public/records/custom-objects/records', {
-      body,
-    })) as Record<string, unknown>;
+    let payload: Record<string, unknown>;
+    if (mapped.associations.length === 0) {
+      payload = (await reqContext.client.post('/api/v2/public/records/custom-objects/records', {
+        body,
+      })) as Record<string, unknown>;
+    } else {
+      // The records route above ignores associations. The custom object route saves the row
+      // and its associations in one transaction, and addresses the custom object by UUID.
+      const customObjectID = readCustomObjectUUID(args);
+      if (!customObjectID) {
+        return asErrorResult(
+          '`associations` requires `custom_object_id`, the custom object UUID (list_object_schemas returns it). Nothing was created.',
+        );
+      }
+      const recordBody: Record<string, unknown> = {
+        ...body,
+        properties: customObjectRecordProperties(readRecord(body['data']) ?? {}),
+        associations: mapped.associations,
+      };
+      delete recordBody['external_object_type'];
+      delete recordBody['data'];
+      payload = (await reqContext.client.post(`/api/v2/public/custom-objects/${customObjectID}/records`, {
+        body: recordBody,
+      })) as Record<string, unknown>;
+    }
 
     return buildCustomObjectRecordMutationResult({
       toolName: 'create_custom_object_record',
@@ -16527,7 +17726,7 @@ export const crmUpdateCustomObjectRecordTool: McpTool = {
     name: 'update_custom_object_record',
     title: 'Update custom object record',
     description:
-      'Update a Sanka custom object row by row UUID. Use data keys as field names, internal_name values, or field UUIDs.',
+      'Update a Sanka custom object row by row UUID. Use data keys as field names, internal_name values, or field UUIDs. It does not change associations; use create_association and delete_association for that.',
     inputSchema: CUSTOM_OBJECT_RECORD_UPDATE_INPUT_SCHEMA,
     outputSchema: CUSTOM_OBJECT_RECORD_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -16550,6 +17749,15 @@ export const crmUpdateCustomObjectRecordTool: McpTool = {
     const recordID = readString(args?.['record_id'] ?? args?.['recordId']);
     if (!recordID) {
       return asErrorResult('`record_id` is required.');
+    }
+    // The records route ignores associations. The custom object route refuses an update that
+    // changes only associations, and it replaces all of a label's links, so links change through
+    // create_association and delete_association.
+    const mapped = buildCustomObjectRecordAssociations(args?.['associations']);
+    if ('error' in mapped || mapped.associations.length > 0) {
+      return asErrorResult(
+        'update_custom_object_record does not change associations, so nothing was updated. Call it again without `associations`, and use create_association or delete_association to link or unlink the row.',
+      );
     }
     const body = buildCustomObjectRecordMutationBody(args);
     delete body['external_object_type'];
@@ -16659,6 +17867,10 @@ export const crmListAssociationsTool: McpTool = {
     if (!hasAssociationSourceRef(params) && !hasAssociationTargetRef(params)) {
       return asErrorResult('`source_object`/`source_id` or `target_object`/`target_id` is required.');
     }
+    const customObjectIDError = invalidAssociationCustomObjectIDResult(params);
+    if (customObjectIDError) {
+      return customObjectIDError;
+    }
 
     const payload = (await reqContext.client.public.associations.list(
       params,
@@ -16709,6 +17921,10 @@ export const crmCreateAssociationTool: McpTool = {
     if (!hasAssociationLabelRef(body)) {
       return asErrorResult('`label_id` or `label` is required.');
     }
+    const customObjectIDError = invalidAssociationCustomObjectIDResult(body);
+    if (customObjectIDError) {
+      return customObjectIDError;
+    }
 
     const payload = (await reqContext.client.public.associations.create(
       body,
@@ -16735,7 +17951,7 @@ export const crmDeleteAssociationTool: McpTool = {
     name: 'delete_association',
     title: 'Delete association',
     description:
-      'Delete an association between two Sanka records. Prefer association_id; otherwise pass source_object/source_id, target_object/target_id, and label_id or label.',
+      'Delete an association between two Sanka records. Prefer association_id with source_object/source_id (or target_object/target_id) of one record it links; otherwise pass source_object/source_id, target_object/target_id, and label_id or label.',
     inputSchema: ASSOCIATION_DELETE_INPUT_SCHEMA,
     outputSchema: ASSOCIATION_DELETE_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -16756,7 +17972,13 @@ export const crmDeleteAssociationTool: McpTool = {
     }
 
     const params = buildAssociationDeleteParams(args);
-    if (!readString(params['association_id'])) {
+    if (readString(params['association_id'])) {
+      if (!hasAssociationSourceRef(params) && !hasAssociationTargetRef(params)) {
+        return asErrorResult(
+          '`association_id` must be sent with source_object/source_id or target_object/target_id of a record it links.',
+        );
+      }
+    } else {
       if (!hasAssociationSourceRef(params) || !hasAssociationTargetRef(params)) {
         return asErrorResult(
           '`association_id` is required unless source_object/source_id and target_object/target_id are provided.',
@@ -16765,6 +17987,10 @@ export const crmDeleteAssociationTool: McpTool = {
       if (!hasAssociationLabelRef(params)) {
         return asErrorResult('`label_id` or `label` is required when deleting without `association_id`.');
       }
+    }
+    const customObjectIDError = invalidAssociationCustomObjectIDResult(params);
+    if (customObjectIDError) {
+      return customObjectIDError;
     }
 
     const payload = (await reqContext.client.public.associations.delete(
@@ -16779,7 +18005,7 @@ export const crmDeleteAssociationTool: McpTool = {
   },
 };
 
-export const crmListCompaniesTool: McpTool = defineListTool({
+const baseListCompaniesTool: McpTool = defineListTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'get',
@@ -16796,13 +18022,18 @@ export const crmListCompaniesTool: McpTool = defineListTool({
   fetchList: async ({ reqContext, args }) => {
     if (hasCompanyRecordRoutingArgs(args)) {
       const body = buildCompanyRecordQueryBody(args);
-      const rawPayload = (await reqContext.client.post(recordQueryPathForBody(body), {
+      const rawPayload = (await reqContext.client.post(RECORD_QUERY_PATH, {
         body,
       })) as Record<string, unknown>;
       return normalizeRecordQueryPayload(rawPayload, body) as ListToolPayload;
     }
     return await reqContext.client.public.companies.list(buildListParams(args), undefined);
   },
+});
+
+export const crmListCompaniesTool: McpTool = withAccountChoice(baseListCompaniesTool, {
+  applies: integrationListApplies,
+  lead: 'Nothing was read',
 });
 
 export const crmGetCompanyTool: McpTool = defineDetailTool({
@@ -16827,7 +18058,7 @@ export const crmGetCompanyTool: McpTool = defineDetailTool({
     reqContext.client.public.companies.retrieve(id, params, undefined),
 });
 
-export const crmCreateCompanyTool: McpTool = defineMutationTool({
+const baseCreateCompanyTool: McpTool = defineMutationTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'post',
@@ -16846,7 +18077,9 @@ export const crmCreateCompanyTool: McpTool = defineMutationTool({
     reqContext.client.public.companies.create(buildCompanyMutationBody(args), undefined),
 });
 
-export const crmUpdateCompanyTool: McpTool = defineMutationTool({
+export const crmCreateCompanyTool: McpTool = withIntegrationWriteAccountChoice(baseCreateCompanyTool);
+
+const baseUpdateCompanyTool: McpTool = defineMutationTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'patch',
@@ -16867,7 +18100,9 @@ export const crmUpdateCompanyTool: McpTool = defineMutationTool({
     reqContext.client.public.companies.update(id, buildCompanyMutationBody(args), undefined),
 });
 
-export const crmDeleteCompanyTool: McpTool = defineMutationTool({
+export const crmUpdateCompanyTool: McpTool = withIntegrationWriteAccountChoice(baseUpdateCompanyTool);
+
+const baseDeleteCompanyTool: McpTool = defineMutationTool({
   resource: 'companies',
   tags: ['crm'],
   httpMethod: 'delete',
@@ -16890,6 +18125,8 @@ export const crmDeleteCompanyTool: McpTool = defineMutationTool({
   execute: ({ reqContext, id, params }) => reqContext.client.public.companies.delete(id, params, undefined),
 });
 
+export const crmDeleteCompanyTool: McpTool = withIntegrationWriteAccountChoice(baseDeleteCompanyTool);
+
 export const crmListContactsTool: McpTool = defineListTool({
   resource: 'contacts',
   tags: ['crm'],
@@ -16900,7 +18137,7 @@ export const crmListContactsTool: McpTool = defineListTool({
   title: 'List contacts',
   description:
     'Search and review contacts in Sanka. Use this when the user wants to find or inspect contacts, not to create or update them.',
-  inputSchema: LIST_INPUT_SCHEMA,
+  inputSchema: CONTACT_LIST_INPUT_SCHEMA,
   outputSchema: LIST_OUTPUT_SCHEMA,
   label: 'contacts',
   fetchList: ({ reqContext, args }) =>
@@ -16928,7 +18165,7 @@ export const crmGetContactTool: McpTool = defineDetailTool({
   retrieve: ({ reqContext, id, params }) => reqContext.client.public.contacts.retrieve(id, params, undefined),
 });
 
-export const crmCreateContactTool: McpTool = defineMutationTool({
+const baseCreateContactTool: McpTool = defineMutationTool({
   resource: 'contacts',
   tags: ['crm'],
   httpMethod: 'post',
@@ -16947,7 +18184,9 @@ export const crmCreateContactTool: McpTool = defineMutationTool({
     reqContext.client.public.contacts.create(buildContactMutationBody(args), undefined),
 });
 
-export const crmUpdateContactTool: McpTool = defineMutationTool({
+export const crmCreateContactTool: McpTool = withIntegrationWriteAccountChoice(baseCreateContactTool);
+
+const baseUpdateContactTool: McpTool = defineMutationTool({
   resource: 'contacts',
   tags: ['crm'],
   httpMethod: 'patch',
@@ -16967,7 +18206,9 @@ export const crmUpdateContactTool: McpTool = defineMutationTool({
     reqContext.client.public.contacts.update(id, buildContactMutationBody(args), undefined),
 });
 
-export const crmDeleteContactTool: McpTool = defineMutationTool({
+export const crmUpdateContactTool: McpTool = withIntegrationWriteAccountChoice(baseUpdateContactTool);
+
+const baseDeleteContactTool: McpTool = defineMutationTool({
   resource: 'contacts',
   tags: ['crm'],
   httpMethod: 'delete',
@@ -16989,14 +18230,126 @@ export const crmDeleteContactTool: McpTool = defineMutationTool({
   execute: ({ reqContext, id, params }) => reqContext.client.public.contacts.delete(id, params, undefined),
 });
 
+export const crmDeleteContactTool: McpTool = withIntegrationWriteAccountChoice(baseDeleteContactTool);
+
+export const crmListContractsTool: McpTool = {
+  metadata: {
+    resource: 'contracts',
+    operation: 'read',
+    tags: ['crm', 'contracts'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/public/contracts',
+    operationId: 'list_public_contracts',
+  },
+  tool: {
+    name: 'list_contracts',
+    title: 'List contracts',
+    description:
+      'List Sanka contracts in the current workspace, with optional search, status, signer_email, and pagination filters.',
+    inputSchema: CONTRACT_LIST_INPUT_SCHEMA,
+    outputSchema: LIST_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'List contracts',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({ reqContext, toolTitle: 'List contracts' });
+    if (authError) {
+      return authError;
+    }
+    const query: Record<string, unknown> = buildWorkspaceQuery(args);
+    const search = readString(args?.['search']) ?? readString(args?.['q']);
+    if (search) {
+      query['q'] = search;
+    }
+    assignStringFields(query, args, [
+      'status',
+      'usage_status',
+      'signer_email',
+      'owner_id',
+      'sort_field_id',
+      'sort_direction',
+    ]);
+    assignIntegerFields(query, args, ['page', 'limit']);
+    const data = await reqContext.client.public.contracts.list(query as any);
+    const items = Array.isArray(data.items) ? (data.items as unknown as Array<Record<string, unknown>>) : [];
+    return buildListResult({
+      label: 'contracts',
+      payload: {
+        count: items.length,
+        data: items,
+        message: `Returned ${items.length} contracts.`,
+        page: data.page,
+        total: data.total,
+      },
+      previewKeys: ['name', 'status', 'signer_label', 'contract_id'],
+    });
+  },
+};
+
+export const crmGetContractTool: McpTool = {
+  metadata: {
+    resource: 'contracts',
+    operation: 'read',
+    tags: ['crm', 'contracts'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/public/contracts/{contract_id}',
+    operationId: 'get_public_contract',
+  },
+  tool: {
+    name: 'get_contract',
+    title: 'Get contract',
+    description:
+      'Load a Sanka Contract summary and its signers (including who has signed). Use get_contract_workflow_state for full signature fields, CC recipients, and timeline.',
+    inputSchema: CONTRACT_RETRIEVE_INPUT_SCHEMA,
+    outputSchema: RECORD_DETAIL_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Get contract',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({ reqContext, toolTitle: 'Get contract' });
+    if (authError) {
+      return authError;
+    }
+    const contractID = readString(args?.['contract_id']);
+    if (!contractID) {
+      return asErrorResult('`contract_id` is required.');
+    }
+    const data = (await reqContext.client.public.contracts.retrieve(
+      contractID,
+      buildWorkspaceQuery(args),
+    )) as unknown as Record<string, unknown>;
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Loaded contract ${readString(data['name']) ?? contractID} (status: ${
+            readString(data['status']) ?? 'unknown'
+          }).`,
+        },
+      ],
+      structuredContent: data,
+    };
+  },
+};
+
 export const crmListContractTemplatesTool: McpTool = {
   metadata: {
     resource: 'contract_templates',
     operation: 'read',
     tags: ['crm', 'contracts'],
     httpMethod: 'get',
-    httpPath: '/api/v2/contracts/templates',
-    operationId: 'public.contracts.templates.list',
+    httpPath: '/api/v2/public/contracts/templates',
+    operationId: 'list_public_contract_templates',
   },
   tool: {
     name: 'list_contract_templates',
@@ -17018,11 +18371,9 @@ export const crmListContractTemplatesTool: McpTool = {
       return authError;
     }
 
-    const { data: payload } = await reqContext.client
-      .v2Get<Record<string, unknown>>('/contracts/templates', {
-        query: buildWorkspaceQuery(args),
-      })
-      .withResponse();
+    const payload = (await reqContext.client.public.contracts.listTemplates(
+      buildWorkspaceQuery(args),
+    )) as unknown as Record<string, unknown>;
     const { templates, message, total } = normalizeContractTemplateListPayload(payload);
 
     return buildListResult({
@@ -17267,13 +18618,14 @@ export const crmCreateContractFromTemplateTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'post',
-    httpPath: '/api/v2/contracts/create-from-template',
-    operationId: 'public.contracts.createFromTemplate',
+    httpPath: '/api/v2/public/contracts/create-from-template',
+    operationId: 'create_public_contract_from_template',
   },
   tool: {
     name: 'create_contract_from_template',
     title: 'Create contract from template',
-    description: 'Create a draft Sanka Contract from an uploaded contract template.',
+    description:
+      'Create a draft Sanka Contract from an uploaded contract template (by template_id or template_name). Optionally configure signers, CC recipients, and auto-placed last-page signature fields in the same call. Never sends signing emails; call send_contract_request with confirm=true after user approval.',
     inputSchema: CONTRACT_CREATE_FROM_TEMPLATE_INPUT_SCHEMA,
     outputSchema: RECORD_DETAIL_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -17290,22 +18642,61 @@ export const crmCreateContractFromTemplateTool: McpTool = {
       return authError;
     }
     const templateID = readString(args?.['template_id']);
-    if (!templateID) {
-      return asErrorResult('`template_id` is required.');
+    const templateName = readString(args?.['template_name']);
+    if (!templateID && !templateName) {
+      return asErrorResult('Either `template_id` or `template_name` is required.');
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Post<Record<string, unknown>>('/contracts/create-from-template', {
-        body: buildContractCreateFromTemplateBody(args),
-        query: buildContractQuery(args),
-      })) as unknown as Record<string, unknown>,
-    );
+    const workspaceQuery = buildWorkspaceQuery(args);
+    const created = (await reqContext.client.public.contracts.createFromTemplate({
+      ...buildContractCreateFromTemplateBody(args),
+      ...buildContractQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
+    const payload: Record<string, unknown> = { ...created };
+    const contractID = readString(created['contract_id']);
+    const signers = readObjectArray(args?.['signers']);
+    const ccRecipients = readObjectArray(args?.['cc_recipients']);
+    if (contractID && signers && signers.length > 0) {
+      const normalizedSigners = normalizeContractSignerRows(signers);
+      if (ccRecipients && ccRecipients.length > 0) {
+        const recipientsResult = await reqContext.client.public.contracts.replaceRecipients(contractID, {
+          signers: normalizedSigners as any,
+          cc_recipients: normalizeContractCopyRecipientRows(ccRecipients) as any,
+          ...workspaceQuery,
+        });
+        payload['signers'] = recipientsResult.signers;
+        payload['cc_recipients'] = recipientsResult.cc_recipients;
+      } else {
+        const signersResult = await reqContext.client.public.contracts.saveSigners(contractID, {
+          signers: normalizedSigners as any,
+          ...workspaceQuery,
+        });
+        payload['signers'] = signersResult.signers;
+      }
+      const autoPlace = readBoolean(args?.['auto_place_signature_fields']);
+      if (autoPlace !== false) {
+        const placed = await reqContext.client.public.contracts.placeFields(contractID, {
+          auto_place_last_page: true,
+          ...workspaceQuery,
+        });
+        payload['done_placing_fields'] = placed.done_placing_fields;
+      }
+    }
+    const displayName =
+      readString(payload['name']) ??
+      readString(payload['contract_id']) ??
+      templateID ??
+      templateName ??
+      'draft';
+    const readySuffix =
+      payload['done_placing_fields'] === true ?
+        ' Configured signers and placed signature fields on the last page. Call send_contract_request with confirm=true after user approval to send.'
+      : signers && signers.length > 0 ? ' Configured signers on the draft.'
+      : '';
     return {
       content: [
         {
           type: 'text',
-          text: `Created contract draft ${
-            readString(payload['name']) ?? readString(payload['contract_id']) ?? templateID
-          }.`,
+          text: `Created contract draft ${displayName}.${readySuffix}`,
         },
       ],
       structuredContent: payload,
@@ -17319,8 +18710,8 @@ export const crmGetContractWorkflowStateTool: McpTool = {
     operation: 'read',
     tags: ['crm', 'contracts'],
     httpMethod: 'get',
-    httpPath: '/api/v2/contracts/{contract_id}/workflow-state',
-    operationId: 'public.contracts.workflowState',
+    httpPath: '/api/v2/public/contracts/{contract_id}/workflow-state',
+    operationId: 'get_public_contract_workflow_state',
   },
   tool: {
     name: 'get_contract_workflow_state',
@@ -17346,12 +18737,10 @@ export const crmGetContractWorkflowStateTool: McpTool = {
     if (!contractID) {
       return asErrorResult('`contract_id` is required.');
     }
-    const payload = contractDataFromEnvelope(
-      (await reqContext.client.v2Get<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/workflow-state`,
-        { query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    const payload = (await reqContext.client.public.contracts.workflowState(
+      contractID,
+      buildWorkspaceQuery(args),
+    )) as unknown as Record<string, unknown>;
     const contract = readRecord(payload['contract']);
     return {
       content: [
@@ -17371,8 +18760,8 @@ export const crmUpdateContractMetadataTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'patch',
-    httpPath: '/api/v2/contracts/{contract_id}/metadata',
-    operationId: 'public.contracts.metadata.update',
+    httpPath: '/api/v2/public/contracts/{contract_id}/metadata',
+    operationId: 'update_public_contract_metadata',
   },
   tool: {
     name: 'update_contract_metadata',
@@ -17401,12 +18790,10 @@ export const crmUpdateContractMetadataTool: McpTool = {
     if (Object.keys(body).length === 0) {
       return asErrorResult('At least one of `name` or `description` is required.');
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Patch<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/metadata`,
-        { body, query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    const payload = (await reqContext.client.public.contracts.updateMetadata(contractID, {
+      ...body,
+      ...buildWorkspaceQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
     return {
       content: [{ type: 'text', text: `Updated contract metadata for ${contractID}.` }],
       structuredContent: payload,
@@ -17420,8 +18807,8 @@ export const crmSaveContractSignersTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'post',
-    httpPath: '/api/v2/contracts/{contract_id}/signers',
-    operationId: 'public.contracts.signers.save',
+    httpPath: '/api/v2/public/contracts/{contract_id}/signers',
+    operationId: 'save_public_contract_signers',
   },
   tool: {
     name: 'save_contract_signers',
@@ -17446,12 +18833,10 @@ export const crmSaveContractSignersTool: McpTool = {
     if (!contractID) {
       return asErrorResult('`contract_id` is required.');
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Post<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/signers`,
-        { body: buildContractSignersBody(args), query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    const payload = (await reqContext.client.public.contracts.saveSigners(contractID, {
+      ...buildContractSignersBody(args),
+      ...buildWorkspaceQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
     return {
       content: [{ type: 'text', text: `Saved signers for contract ${contractID}.` }],
       structuredContent: payload,
@@ -17465,8 +18850,8 @@ export const crmSaveContractRecipientsTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'put',
-    httpPath: '/api/v2/contracts/{contract_id}/recipients',
-    operationId: 'public.contracts.recipients.replace',
+    httpPath: '/api/v2/public/contracts/{contract_id}/recipients',
+    operationId: 'replace_public_contract_recipients',
   },
   tool: {
     name: 'save_contract_recipients',
@@ -17499,12 +18884,10 @@ export const crmSaveContractRecipientsTool: McpTool = {
     if (!Array.isArray(body['signers']) || body['signers'].length === 0) {
       return asErrorResult('At least one signer with `name` and `email` is required.');
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Put<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/recipients`,
-        { body, query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    const payload = (await reqContext.client.public.contracts.replaceRecipients(contractID, {
+      ...body,
+      ...buildWorkspaceQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
     return {
       content: [{ type: 'text', text: `Saved signers and CC recipients for contract ${contractID}.` }],
       structuredContent: payload,
@@ -17518,13 +18901,14 @@ export const crmSaveContractPlaceFieldsTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'post',
-    httpPath: '/api/v2/contracts/{contract_id}/place-fields',
-    operationId: 'public.contracts.placeFields.save',
+    httpPath: '/api/v2/public/contracts/{contract_id}/place-fields',
+    operationId: 'save_public_contract_place_fields',
   },
   tool: {
     name: 'save_contract_place_fields',
     title: 'Save contract place fields',
-    description: 'Save signature field placements for a Sanka Contract draft.',
+    description:
+      'Save signature field placements for a Sanka Contract draft. Pass explicit fields or set auto_place_last_page=true to automatically place one signature field per signer on the last page.',
     inputSchema: CONTRACT_PLACE_FIELDS_INPUT_SCHEMA,
     outputSchema: RECORD_DETAIL_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -17545,15 +18929,18 @@ export const crmSaveContractPlaceFieldsTool: McpTool = {
       return asErrorResult('`contract_id` is required.');
     }
     const body = buildContractPlaceFieldsBody(args);
-    if (!Array.isArray(body['fields'])) {
-      return asErrorResult('`fields` is required.');
+    const hasFields = Array.isArray(body['fields']) && body['fields'].length > 0;
+    const autoPlace = body['auto_place_last_page'] === true;
+    if (autoPlace && hasFields) {
+      return asErrorResult('Pass either `fields` or `auto_place_last_page=true`, not both.');
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Post<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/place-fields`,
-        { body, query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    if (!autoPlace && !Array.isArray(body['fields'])) {
+      return asErrorResult('Either `fields` or `auto_place_last_page=true` is required.');
+    }
+    const payload = (await reqContext.client.public.contracts.placeFields(contractID, {
+      ...body,
+      ...buildWorkspaceQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
     return {
       content: [{ type: 'text', text: `Saved signature fields for contract ${contractID}.` }],
       structuredContent: payload,
@@ -17567,8 +18954,8 @@ export const crmSendContractRequestTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'post',
-    httpPath: '/api/v2/contracts/{contract_id}/send-request',
-    operationId: 'public.contracts.sendRequest',
+    httpPath: '/api/v2/public/contracts/{contract_id}/send-request',
+    operationId: 'send_public_contract_request',
   },
   tool: {
     name: 'send_contract_request',
@@ -17598,12 +18985,10 @@ export const crmSendContractRequestTool: McpTool = {
         '`confirm=true` is required after explicit user approval before sending a contract signature request.',
       );
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Post<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/send-request`,
-        { body: buildContractSendBody(args), query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    const payload = (await reqContext.client.public.contracts.sendRequest(contractID, {
+      ...buildContractSendBody(args),
+      ...buildWorkspaceQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
     return {
       content: [{ type: 'text', text: `Sent contract signature request for ${contractID}.` }],
       structuredContent: payload,
@@ -17617,8 +19002,8 @@ export const crmScheduleContractRequestTool: McpTool = {
     operation: 'write',
     tags: ['crm', 'contracts'],
     httpMethod: 'post',
-    httpPath: '/api/v2/contracts/{contract_id}/schedule-send',
-    operationId: 'public.contracts.scheduleRequest',
+    httpPath: '/api/v2/public/contracts/{contract_id}/schedule-send',
+    operationId: 'schedule_public_contract_send',
   },
   tool: {
     name: 'schedule_contract_request',
@@ -17651,14 +19036,61 @@ export const crmScheduleContractRequestTool: McpTool = {
         '`confirm=true` is required after explicit user approval before scheduling a contract signature request.',
       );
     }
-    const payload = normalizeV2MutationEnvelopePayload(
-      (await reqContext.client.v2Post<Record<string, unknown>>(
-        `/contracts/${encodeURIComponent(contractID)}/schedule-send`,
-        { body: buildContractScheduleSendBody(args), query: buildWorkspaceQuery(args) },
-      )) as unknown as Record<string, unknown>,
-    );
+    const payload = (await reqContext.client.public.contracts.scheduleSend(contractID, {
+      ...buildContractScheduleSendBody(args),
+      ...buildWorkspaceQuery(args),
+    } as any)) as unknown as Record<string, unknown>;
     return {
       content: [{ type: 'text', text: `Scheduled contract signature request for ${contractID}.` }],
+      structuredContent: payload,
+    };
+  },
+};
+
+export const crmVoidContractTool: McpTool = {
+  metadata: {
+    resource: 'contracts',
+    operation: 'write',
+    tags: ['crm', 'contracts'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/public/contracts/{contract_id}/void',
+    operationId: 'void_public_contract',
+  },
+  tool: {
+    name: 'void_contract',
+    title: 'Void contract',
+    description:
+      'Void a sent or scheduled Sanka Contract signature request and archive it. Requires explicit user approval with confirm=true.',
+    inputSchema: CONTRACT_VOID_INPUT_SCHEMA,
+    outputSchema: RECORD_DETAIL_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Void contract',
+      readOnlyHint: false,
+      destructiveHint: true,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({ reqContext, toolTitle: 'Void contract' });
+    if (authError) {
+      return authError;
+    }
+    const contractID = readString(args?.['contract_id']);
+    if (!contractID) {
+      return asErrorResult('`contract_id` is required.');
+    }
+    if (readBoolean(args?.['confirm']) !== true) {
+      return asErrorResult(
+        '`confirm=true` is required after explicit user approval before voiding a contract.',
+      );
+    }
+    const payload = (await reqContext.client.public.contracts.void(
+      contractID,
+      buildWorkspaceQuery(args),
+    )) as unknown as Record<string, unknown>;
+    return {
+      content: [{ type: 'text', text: `Voided contract ${contractID}.` }],
       structuredContent: payload,
     };
   },
@@ -17788,8 +19220,8 @@ export const crmUploadExpenseAttachmentTool: McpTool = {
     name: 'upload_expense_attachment',
     title: 'Upload expense attachment',
     description:
-      'Upload an expense attachment to Sanka from an already available base64 payload. Prefer this direct upload for ordinary receipt/invoice PDFs when the client can pass content_base64 reliably. For client-local PDFs or payloads that are too large or unreliable to pass as one content_base64 string, use start_expense_attachment_upload, append_expense_attachment_upload_chunk until done, then finish_expense_attachment_upload. Use the returned file_id in create_expense or update_expense. Ordinary receipt and invoice PDFs should be uploaded as-is; do not compress or substitute extracted text unless the original upload actually fails.',
-    inputSchema: EXPENSE_UPLOAD_INPUT_SCHEMA,
+      'Upload an expense receipt image (PNG, JPEG, WebP, HEIC, GIF) or PDF attachment to Sanka from a ChatGPT-attached receipt_file or an already available base64 payload. Prefer this direct upload for ordinary receipt/invoice PDFs and receipt images when the client can pass receipt_file or content_base64 reliably. For client-local PDFs or payloads that are too large or unreliable to pass as one content_base64 string, use start_expense_attachment_upload, append_expense_attachment_upload_chunk until done, then finish_expense_attachment_upload. Use the returned file_id in create_expense or update_expense. Ordinary receipt images and invoice PDFs should be uploaded as-is; do not compress or substitute extracted text unless the original upload actually fails.',
+    inputSchema: EXPENSE_ATTACHMENT_UPLOAD_INPUT_SCHEMA,
     outputSchema: EXPENSE_UPLOAD_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
@@ -17797,6 +19229,9 @@ export const crmUploadExpenseAttachmentTool: McpTool = {
       readOnlyHint: false,
       destructiveHint: false,
       openWorldHint: false,
+    },
+    _meta: {
+      'openai/fileParams': ['receipt_file'],
     },
   },
   handler: async ({ reqContext, args }) => {
@@ -17808,11 +19243,28 @@ export const crmUploadExpenseAttachmentTool: McpTool = {
       return authError;
     }
 
-    return uploadAttachmentFileFromArgs({
-      args,
-      entityName: 'expense',
-      uploadAttachment: (file) => reqContext.client.public.expenses.uploadAttachment({ file }, undefined),
-    });
+    const resolved = await resolveReceiptFileFromArgs(args);
+    if (!resolved.ok) {
+      return asErrorResult(resolved.error);
+    }
+
+    const response = (await reqContext.client.public.expenses.uploadAttachment(
+      { file: resolved.file },
+      undefined,
+    )) as unknown as {
+      filename?: string | null;
+      [key: string]: unknown;
+    };
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Uploaded expense attachment ${response.filename || resolved.filename}.`,
+        },
+      ],
+      structuredContent: response as Record<string, unknown>,
+    };
   },
 };
 
@@ -17833,7 +19285,7 @@ export const crmCreateExpenseTool: McpTool = {
     name: 'create_expense',
     title: 'Create expense',
     description:
-      'Create an expense in Sanka. Preserve the source amount and currency. Set `base_currency` only when the user or source provides an authoritative workspace-base amount; it overrides automatic conversion without changing the source values. Attachments are optional when the user did not provide or require one. When a receipt or invoice is provided or required, upload the original file first: use upload_expense_attachment for already available base64 payloads, or start_expense_attachment_upload plus append_expense_attachment_upload_chunk until done and finish_expense_attachment_upload for client-local PDFs or unreliable large payloads. Attach uploaded file ids with `attachment_file_ids` in the same create call. Do not silently drop a provided or required attachment unless upload failed or the user explicitly approved skipping it. Read the created expense back with get_expense when base currency or attachment confirmation matters.',
+      'Create an expense in Sanka (status defaults to "submitted"). Pass the receipt payment date in `due_date` (or its `payment_date` alias; labeled Payment Date / 支払日 in Sanka). Preserve the source amount and currency. Set `base_currency` only when the user or source provides an authoritative workspace-base amount; it overrides automatic conversion without changing the source values. Attachments are optional when the user did not provide or require one. When a receipt image (PNG, JPEG, WebP, HEIC) or invoice PDF is provided or required, upload the original file first: use upload_expense_attachment for attached receipt_file or already available base64 payloads, or start_expense_attachment_upload plus append_expense_attachment_upload_chunk until done and finish_expense_attachment_upload for client-local PDFs or unreliable large payloads. Attach uploaded file ids with `attachment_file_ids` in the same create call. Do not silently drop a provided or required attachment unless upload failed or the user explicitly approved skipping it. Read the created expense back with get_expense when base currency or attachment confirmation matters.',
     inputSchema: EXPENSE_CREATE_INPUT_SCHEMA,
     outputSchema: EXPENSE_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -17853,8 +19305,13 @@ export const crmCreateExpenseTool: McpTool = {
       return authError;
     }
 
+    const built = buildExpenseMutationBody(args);
+    if (!built.body) {
+      return asErrorResult(built.error ?? 'Invalid expense arguments.');
+    }
+
     const response = (await reqContext.client.public.expenses.create(
-      buildExpenseMutationBody(args),
+      built.body,
       undefined,
     )) as unknown as Record<string, unknown>;
     const attachmentFileIDs = readStringArray(args?.['attachment_file_ids']);
@@ -17917,9 +19374,14 @@ export const crmUpdateExpenseTool: McpTool = {
       return asErrorResult('`expense_id` is required.');
     }
 
+    const built = buildExpenseMutationBody(args);
+    if (!built.body) {
+      return asErrorResult(built.error ?? 'Invalid expense arguments.');
+    }
+
     const response = (await reqContext.client.public.expenses.update(
       expenseID,
-      buildExpenseMutationBody(args),
+      built.body,
       undefined,
     )) as unknown as Record<string, unknown>;
     const attachmentFileIDs = readStringArray(args?.['attachment_file_ids']);
@@ -19339,7 +20801,6 @@ export const crmGenerateIncentivePaymentNoticeTool: McpTool = {
           page: 1,
           ...(status ? { status } : undefined),
           ...(workspaceID ? { workspace_id: workspaceID } : undefined),
-          ...(language ? { 'Accept-Language': language } : undefined),
         },
       })) as Record<string, unknown>;
       const incentives = readDataArray(payload);
@@ -19375,7 +20836,7 @@ export const crmGenerateIncentivePaymentNoticeTool: McpTool = {
   },
 };
 
-export const crmListDealsTool: McpTool = {
+const baseListDealsTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'read',
@@ -19415,7 +20876,7 @@ export const crmListDealsTool: McpTool = {
 
     if (hasDealRecordRoutingArgs(args)) {
       const body = buildDealRecordQueryBody(args);
-      const rawPayload = (await reqContext.client.post(recordQueryPathForBody(body), {
+      const rawPayload = (await reqContext.client.post(RECORD_QUERY_PATH, {
         body,
       })) as Record<string, unknown>;
       const payload = normalizeRecordQueryPayload(rawPayload, body) as {
@@ -19453,6 +20914,11 @@ export const crmListDealsTool: McpTool = {
   },
 };
 
+export const crmListDealsTool: McpTool = withAccountChoice(baseListDealsTool, {
+  applies: integrationListApplies,
+  lead: 'Nothing was read',
+});
+
 export const crmGetDealTool: McpTool = {
   metadata: {
     resource: 'deals',
@@ -19465,7 +20931,8 @@ export const crmGetDealTool: McpTool = {
   tool: {
     name: 'get_deal',
     title: 'Get deal',
-    description: 'Load one deal from Sanka by case id, deal numeric id, or external reference.',
+    description:
+      'Load one deal from Sanka by case id, deal numeric id, or external reference. Read its line items with list_deal_line_items.',
     inputSchema: DEAL_RETRIEVE_INPUT_SCHEMA,
     outputSchema: DEAL_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -19499,6 +20966,66 @@ export const crmGetDealTool: McpTool = {
     return {
       content: [{ type: 'text', text: buildDealDetailSummary(deal) }],
       structuredContent: deal,
+    };
+  },
+};
+
+export const crmListDealLineItemsTool: McpTool = {
+  metadata: {
+    resource: 'deals',
+    operation: 'read',
+    tags: ['crm', 'deals', 'line-items'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/deals/{case_id}/line-items',
+    operationId: 'public.deals.listLineItems',
+  },
+  tool: {
+    name: 'list_deal_line_items',
+    title: 'List deal line items',
+    description:
+      "List one deal's line items in display order. line_item_id is the numeric line id, the one a workflow Update Record action on deal_line_item takes in explicit_records. custom_fields maps line-item property ids (list_properties with object_name=deals and line_item=true) to values. Rows with row_type=section are section headings, not line items.",
+    inputSchema: DEAL_LINE_ITEMS_INPUT_SCHEMA,
+    outputSchema: DEAL_LINE_ITEMS_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'List deal line items',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'List deal line items',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const caseID = readString(args?.['case_id']);
+    if (!caseID) {
+      return asErrorResult('`case_id` is required.');
+    }
+
+    const lineItems = await reqContext.client.public.deals.listLineItems(caseID, undefined);
+    return {
+      content: [
+        {
+          type: 'text',
+          text: [
+            `Returned ${lineItems.length} line item${lineItems.length === 1 ? '' : 's'} for deal ${caseID}.`,
+            buildStructuredTextPreview('deal line items', lineItems),
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+        },
+      ],
+      structuredContent: {
+        case_id: caseID,
+        count: lineItems.length,
+        line_items: lineItems,
+      },
     };
   },
 };
@@ -19552,6 +21079,245 @@ export const crmListDealPipelinesTool: McpTool = {
       },
       previewKeys: ['name', 'internal_name'],
     });
+  },
+};
+
+type DealsClient = McpRequestContext['client']['public']['deals'];
+
+const DEAL_PIPELINE_STAGE_FIELDS = ['name', 'internal_value', 'score', 'is_default', 'is_hidden'];
+
+const pickDefinedFields = (source: Record<string, unknown>, keys: string[]): Record<string, unknown> =>
+  Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
+
+const readRecordList = (value: unknown): Record<string, unknown>[] | undefined =>
+  Array.isArray(value) ? value.map((entry) => readRecord(entry) ?? {}) : undefined;
+
+const dealPipelineStages = (pipeline: Record<string, unknown>): Record<string, unknown>[] =>
+  readRecordList(pipeline['stages']) ?? [];
+
+const describeDealPipeline = (pipeline: Record<string, unknown>): string => {
+  const stages = dealPipelineStages(pipeline)
+    .map(
+      (stage) =>
+        `${readString(stage['name']) ?? readString(stage['id'])}${
+          stage['is_default'] === true ? ' (default)' : ''
+        }`,
+    )
+    .join(', ');
+  return `"${readString(pipeline['name']) ?? ''}" (${readString(pipeline['id']) ?? ''})${
+    pipeline['is_default'] === true ? ', the default Deal pipeline' : ''
+  }. Stages: ${stages || 'none'}.`;
+};
+
+// Codes the pipeline editor returns for requests it rejects. A 4xx answer writes nothing.
+const DEAL_PIPELINE_ERROR_HINTS: Record<string, string> = {
+  STAGE_IN_USE:
+    'Ask the user which kept stage of this pipeline should receive those Deals, then pass it as replacement_stage_id on that removed_stages entry.',
+  INVALID_PIPELINE_STAGE:
+    'Read the pipeline with list_deal_pipelines, then list every existing stage exactly once: by id in stages, or in removed_stages.',
+};
+
+const buildDealPipelineErrorResult = (error: unknown): ToolCallResult | undefined => {
+  const errorCandidates = collectApiErrorCandidates(error);
+  const apiError = errorCandidates.find(
+    (candidate) => readString(candidate['code']) && readString(candidate['message']),
+  );
+  const statusCode = errorCandidates
+    .map((candidate) => candidate['status'])
+    .find((status): status is number => typeof status === 'number');
+  if (!apiError || (statusCode !== undefined && statusCode >= 500)) {
+    return undefined;
+  }
+  const code = readString(apiError['code']) ?? '';
+  const message = readString(apiError['message']) ?? '';
+  const hint = DEAL_PIPELINE_ERROR_HINTS[code];
+  const meta = errorCandidates.map((candidate) => readRecord(candidate['meta'])).find(Boolean);
+  return {
+    content: [{ type: 'text', text: `Nothing was changed (${code}): ${message}${hint ? ` ${hint}` : ''}` }],
+    isError: true,
+    structuredContent: {
+      ok: false,
+      status: 'error',
+      status_code: statusCode,
+      code,
+      message,
+      details: apiError['details'],
+      ctx_id: readString(meta?.['ctx_id']),
+    },
+  };
+};
+
+const writeDealPipeline = async (
+  write: () => Promise<unknown>,
+  summarize: (pipeline: Record<string, unknown>) => { status: string; text: string; changes?: unknown },
+): Promise<ToolCallResult> => {
+  let pipeline: Record<string, unknown>;
+  try {
+    pipeline = readRecord(await write()) ?? {};
+  } catch (error) {
+    const result = buildDealPipelineErrorResult(error);
+    if (result) {
+      return result;
+    }
+    throw error;
+  }
+  const { status, text, changes } = summarize(pipeline);
+  return {
+    content: [{ type: 'text', text }],
+    structuredContent: {
+      ok: true,
+      status,
+      pipeline_id: readString(pipeline['id']),
+      record: pipeline,
+      ...(changes ? { changes } : undefined),
+    },
+  };
+};
+
+export const crmCreateDealPipelineTool: McpTool = {
+  metadata: {
+    resource: 'deals',
+    operation: 'write',
+    tags: ['crm', 'deals'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/public/deals/pipelines',
+    operationId: 'public.deals.createPipeline',
+  },
+  tool: {
+    name: 'create_deal_pipeline',
+    title: 'Create deal pipeline',
+    description:
+      'Create a Deal pipeline with ordered stages in the current workspace. Stages are created in the given order; the first is the default stage unless one sets is_default=true, and omitting stages creates the standard default stages. Returns the pipeline with its new stage ids.',
+    inputSchema: DEAL_PIPELINE_CREATE_INPUT_SCHEMA,
+    outputSchema: DEAL_PIPELINE_MUTATION_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Create deal pipeline',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Create deal pipeline',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const stages = readRecordList(args?.['stages']);
+    const params = {
+      ...pickDefinedFields(args ?? {}, ['name', 'is_default']),
+      ...(stages ?
+        { stages: stages.map((stage) => pickDefinedFields(stage, DEAL_PIPELINE_STAGE_FIELDS)) }
+      : {}),
+      ...(readString(args?.['workspace_id']) ? { workspace_id: readString(args?.['workspace_id']) } : {}),
+    } as unknown as Parameters<DealsClient['createPipeline']>[0];
+
+    return writeDealPipeline(
+      () => reqContext.client.public.deals.createPipeline(params, undefined),
+      (pipeline) => ({ status: 'created', text: `Created deal pipeline ${describeDealPipeline(pipeline)}` }),
+    );
+  },
+};
+
+export const crmUpdateDealPipelineTool: McpTool = {
+  metadata: {
+    resource: 'deals',
+    operation: 'write',
+    tags: ['crm', 'deals'],
+    httpMethod: 'patch',
+    httpPath: '/api/v2/public/deals/pipelines/{pipeline_id}',
+    operationId: 'public.deals.updatePipeline',
+  },
+  tool: {
+    name: 'update_deal_pipeline',
+    title: 'Update deal pipeline',
+    description:
+      'Rename a Deal pipeline, make it the workspace default, or add, rename, reorder, hide or remove its stages. Read the current stage ids with list_deal_pipelines first. `stages` replaces the whole ordered list: include every kept stage by id (omitted fields keep their values) and new stages without an id; each existing stage must appear exactly once in `stages` or `removed_stages`, or nothing is written (INVALID_PIPELINE_STAGE). Omit `stages` to keep the current stages. Removing a stage that Deals use needs `replacement_stage_id`, and those Deals move to that stage; without it the API returns STAGE_IN_USE and nothing changes. Confirm stage removals and Deal moves with the user first.',
+    inputSchema: DEAL_PIPELINE_UPDATE_INPUT_SCHEMA,
+    outputSchema: DEAL_PIPELINE_MUTATION_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Update deal pipeline',
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Update deal pipeline',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const pipelineID = readString(args?.['pipeline_id']);
+    if (!pipelineID) {
+      return asErrorResult('`pipeline_id` is required.');
+    }
+    const stages = readRecordList(args?.['stages']);
+    const removedStages = readRecordList(args?.['removed_stages']);
+    const params = {
+      ...pickDefinedFields(args ?? {}, ['name', 'is_default']),
+      ...(stages ?
+        { stages: stages.map((stage) => pickDefinedFields(stage, ['id', ...DEAL_PIPELINE_STAGE_FIELDS])) }
+      : {}),
+      ...(removedStages ?
+        {
+          removed_stages: removedStages.map((stage) =>
+            pickDefinedFields(stage, ['id', 'replacement_stage_id']),
+          ),
+        }
+      : {}),
+      ...(readString(args?.['workspace_id']) ? { workspace_id: readString(args?.['workspace_id']) } : {}),
+    } as unknown as Parameters<DealsClient['updatePipeline']>[1];
+
+    return writeDealPipeline(
+      () => reqContext.client.public.deals.updatePipeline(pipelineID, params, undefined),
+      (pipeline) => {
+        const keptStageIDs = new Set((stages ?? []).map((stage) => readString(stage['id'])));
+        const stagesAfter = dealPipelineStages(pipeline);
+        const stageName = (id: string | undefined) =>
+          readString(stagesAfter.find((stage) => readString(stage['id']) === id)?.['name']) ?? id;
+        const addedStages =
+          stages ?
+            stagesAfter
+              .filter((stage) => !keptStageIDs.has(readString(stage['id'])))
+              .map((stage) => ({ id: readString(stage['id']), name: readString(stage['name']) }))
+          : [];
+        const removed = (removedStages ?? []).map((stage) => {
+          const replacementID = readString(stage['replacement_stage_id']);
+          return {
+            id: readString(stage['id']),
+            ...(replacementID ?
+              { replacement_stage_id: replacementID, replacement_stage_name: stageName(replacementID) }
+            : {}),
+          };
+        });
+        const text = [
+          `Updated deal pipeline ${describeDealPipeline(pipeline)}`,
+          addedStages.length > 0 ? `Added stages: ${addedStages.map((stage) => stage.name).join(', ')}.` : '',
+          ...removed.map(
+            (stage) =>
+              `Removed stage ${stage.id}${
+                stage.replacement_stage_name ?
+                  `; its Deals, if any, moved to ${stage.replacement_stage_name}`
+                : ''
+              }.`,
+          ),
+        ]
+          .filter(Boolean)
+          .join(' ');
+        return { status: 'updated', text, changes: { added_stages: addedStages, removed_stages: removed } };
+      },
+    );
   },
 };
 
@@ -19795,7 +21561,7 @@ export const crmSyncPipelineSnapshotHubSpotPropertiesTool: McpTool = {
   },
 };
 
-export const crmCreateDealTool: McpTool = {
+const baseCreateDealTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'write',
@@ -19827,6 +21593,10 @@ export const crmCreateDealTool: McpTool = {
     if (authError) {
       return authError;
     }
+    const workspaceError = invalidDealWorkspaceResult(args);
+    if (workspaceError) {
+      return workspaceError;
+    }
 
     const response = (await reqContext.client.public.deals.create(
       buildDealMutationBody(args),
@@ -19850,7 +21620,9 @@ export const crmCreateDealTool: McpTool = {
   },
 };
 
-export const crmUpdateDealTool: McpTool = {
+export const crmCreateDealTool: McpTool = withIntegrationWriteAccountChoice(baseCreateDealTool);
+
+const baseUpdateDealTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'write',
@@ -19887,6 +21659,15 @@ export const crmUpdateDealTool: McpTool = {
     if (!caseID) {
       return asErrorResult('`case_id` is required.');
     }
+    const workspaceError = invalidDealWorkspaceResult(args);
+    if (workspaceError) {
+      return workspaceError;
+    }
+    if (targetsSankaDeal(args) && readString(args?.['external_id'])) {
+      return asErrorResult(
+        "A Sanka deal's `external_id` cannot be changed; the API protects it. To find the deal by its external id, pass it as `lookup_external_id`.",
+      );
+    }
 
     const response = (await reqContext.client.public.deals.update(
       caseID,
@@ -19911,7 +21692,9 @@ export const crmUpdateDealTool: McpTool = {
   },
 };
 
-export const crmDeleteDealTool: McpTool = {
+export const crmUpdateDealTool: McpTool = withIntegrationWriteAccountChoice(baseUpdateDealTool);
+
+const baseDeleteDealTool: McpTool = {
   metadata: {
     resource: 'deals',
     operation: 'write',
@@ -19971,6 +21754,8 @@ export const crmDeleteDealTool: McpTool = {
     };
   },
 };
+
+export const crmDeleteDealTool: McpTool = withIntegrationWriteAccountChoice(baseDeleteDealTool);
 
 export const crmListOrdersTool: McpTool = {
   metadata: {
@@ -22203,6 +23988,10 @@ export const crmReplyPrivateMessageThreadTool: McpTool = {
       if (senderConfirmationError) {
         return senderConfirmationError;
       }
+      const deliveryUnknownError = buildMessageReplyDeliveryUnknownErrorResult(error);
+      if (deliveryUnknownError) {
+        return deliveryUnknownError;
+      }
       throw error;
     }
   },
@@ -22272,7 +24061,7 @@ export const crmListWorkspaceMessagesTool: McpTool = {
     name: 'list_workspace_messages',
     title: 'List workspace messages',
     description:
-      'Review shared workspace/integration inbox threads in Sanka. Prefer this for Sanka-connected Gmail, Gmail integrations, integration inbox, /conversation, Contact Conversation, shared inbox, group inbox, and workspace inbox. This is not the authenticated user private/personal inbox.',
+      'Review shared workspace/integration inbox threads in Sanka (Messages). Prefer this for Sanka-connected Gmail, Gmail integrations, integration inbox, /conversation, Contact Conversation, shared inbox, group inbox, and workspace inbox. Each thread has an internal status (`stage`) and the external status its customer is shown (`external_status`); change them with update_workspace_message_thread. Inquiries from Sanka channels (chat widget, API, hosted link, in-app) also appear in Messages and use the inquiry tools (list_inquiries). This is not the authenticated user private/personal inbox.',
     inputSchema: WORKSPACE_MESSAGE_LIST_INPUT_SCHEMA,
     outputSchema: WORKSPACE_MESSAGES_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -22362,7 +24151,7 @@ export const crmGetWorkspaceMessageThreadTool: McpTool = {
     name: 'get_workspace_message_thread',
     title: 'Get workspace message thread',
     description:
-      'Load one shared workspace/integration inbox thread from Sanka, including message history/body. Use this for /conversation, Contact Conversation, shared inbox, group inbox, workspace inbox, and integration-linked Gmail threads, not private/personal account inbox threads.',
+      'Load one shared workspace/integration inbox thread from Sanka, including message history/body, its internal status (`stage`) and the external status its customer is shown (`external_status`). Use this for /conversation, Contact Conversation, shared inbox, group inbox, workspace inbox, and integration-linked Gmail threads, not private/personal account inbox threads.',
     inputSchema: WORKSPACE_MESSAGE_THREAD_INPUT_SCHEMA,
     outputSchema: WORKSPACE_MESSAGE_THREAD_DETAIL_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -22533,6 +24322,10 @@ export const crmReplyWorkspaceMessageThreadTool: McpTool = {
       const senderConfirmationError = buildMessageSenderConfirmationErrorResult(error);
       if (senderConfirmationError) {
         return senderConfirmationError;
+      }
+      const deliveryUnknownError = buildMessageReplyDeliveryUnknownErrorResult(error);
+      if (deliveryUnknownError) {
+        return deliveryUnknownError;
       }
       throw error;
     }
@@ -22939,7 +24732,8 @@ export const crmCreateViewTool: McpTool = {
   tool: {
     name: 'create_view',
     title: 'Create saved view',
-    description: 'Create a saved Sanka view for any supported object.',
+    description:
+      'Create a saved Sanka view for any supported object. The call fails when a requested column was not saved; the view still exists, so correct it with update_view and its view_id instead of creating it again.',
     inputSchema: VIEW_MUTATION_INPUT_SCHEMA,
     outputSchema: { type: 'object' as const },
     securitySchemes: [{ type: 'oauth2' }],
@@ -22958,8 +24752,12 @@ export const crmCreateViewTool: McpTool = {
     if (authError) {
       return authError;
     }
+    if (hasViewFormData(args)) {
+      return asErrorResult(VIEW_FORM_DATA_ERROR);
+    }
 
     const { body, query } = buildViewMutationBody(args);
+    const filterUpdate = buildViewFilterUpdate(args);
     const payload = normalizeViewDetailPayload(
       (await reqContext.client.post('/api/v2/views', {
         body,
@@ -22968,9 +24766,73 @@ export const crmCreateViewTool: McpTool = {
     );
     const data = readRecord(payload['data']) ?? {};
     const viewID = readString(data['view_id']);
+    if (filterUpdate && !viewID) {
+      return asErrorResult(
+        'Created a saved view, but the API returned no view_id, so its filters were NOT saved.',
+      );
+    }
+    const result: ToolCallResult =
+      filterUpdate && viewID ?
+        await saveViewFilter({
+          reqContext,
+          viewID,
+          query,
+          update: filterUpdate,
+          view: payload,
+          action: 'Created',
+        })
+      : {
+          content: [{ type: 'text', text: `Created saved view${viewID ? ` ${viewID}` : ''}.` }],
+          structuredContent: payload,
+        };
+    const requestedColumns = readStringArray(args?.['columns'] ?? args?.['column_field_ids']);
+    if (!viewID || requestedColumns.length === 0) {
+      return result;
+    }
+    const view = { ...(result.structuredContent ?? payload), view_id: viewID };
+    // Read from the columns route, because the created view cannot answer this:
+    // its detail lists the object's default columns when none of the requested
+    // ones were kept, and a kanban view never keeps them.
+    let savedColumns: string[];
+    try {
+      savedColumns = readSavedViewColumns(
+        await reqContext.client.get(`/api/v2/views/${encodeURIComponent(viewID)}/columns`, { query }),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        content: [
+          ...result.content,
+          {
+            type: 'text',
+            text: `Saved view ${viewID} exists, but its columns could not be read back: ${message} Check them with get_view_columns and view_id ${viewID} instead of creating the view again.`,
+          },
+        ],
+        isError: true,
+        structuredContent: { ...view, columns_error: message },
+      };
+    }
+    const droppedColumns = droppedViewColumns(requestedColumns, savedColumns);
+    if (droppedColumns.length === 0) {
+      return result;
+    }
     return {
-      content: [{ type: 'text', text: `Created saved view${viewID ? ` ${viewID}` : ''}.` }],
-      structuredContent: payload,
+      content: [
+        ...result.content,
+        {
+          type: 'text',
+          text: `Saved view ${viewID} was only partly created: ${describeDroppedViewColumns(
+            droppedColumns,
+            savedColumns,
+          )}. The view exists; retry with update_view and view_id ${viewID}, using field ids this object can show, instead of creating the view again.`,
+        },
+      ],
+      isError: true,
+      structuredContent: {
+        ...view,
+        record_preview: { ...viewRecordPreview(view), columns: savedColumns },
+        not_saved: { columns: droppedColumns },
+      },
     };
   },
 };
@@ -22987,7 +24849,8 @@ export const crmUpdateViewTool: McpTool = {
   tool: {
     name: 'update_view',
     title: 'Update saved view',
-    description: 'Update a saved Sanka view for any supported object.',
+    description:
+      'Update a saved Sanka view for any supported object: its name, type, visibility, columns, filters, sort or page size. Only the fields you pass change. The result comes from reading the view back, and the call fails when a requested column or visibility was not saved.',
     inputSchema: VIEW_UPDATE_INPUT_SCHEMA,
     outputSchema: { type: 'object' as const },
     securitySchemes: [{ type: 'oauth2' }],
@@ -23011,16 +24874,146 @@ export const crmUpdateViewTool: McpTool = {
     if (!viewID) {
       return asErrorResult('`view_id` is required.');
     }
+    if (hasViewFormData(args)) {
+      return asErrorResult(VIEW_FORM_DATA_ERROR);
+    }
+    const requestedColumns = args?.['columns'] ?? args?.['column_field_ids'];
+    const columns = readStringArray(requestedColumns);
+    if (requestedColumns !== undefined && columns.length === 0) {
+      return asErrorResult(
+        '`columns` is empty, so nothing was saved. Pass the field ids to show, or leave `columns` out to keep the current columns.',
+      );
+    }
+    const blankField = ['name', 'view_type'].find((key) => {
+      const value = args?.[key];
+      return typeof value === 'string' && !value.trim();
+    });
+    if (blankField) {
+      return asErrorResult(`\`${blankField}\` is blank, so nothing was saved. Pass a value or leave it out.`);
+    }
     const { body, query } = buildViewMutationBody(args);
-    const payload = normalizeViewDetailPayload(
-      (await reqContext.client.patch(`/api/v2/views/${encodeURIComponent(viewID)}`, {
-        body,
-        query,
-      })) as Record<string, unknown>,
-    );
+    const metadata = pickDefinedFields(body, VIEW_METADATA_FIELDS);
+    const filterUpdate = buildViewFilterUpdate(args);
+    if (Object.keys(metadata).length === 0 && columns.length === 0 && !filterUpdate) {
+      return asErrorResult(
+        'Nothing to update, so nothing was saved. Pass at least one of name, view_type, is_private, columns, filters, sort_order_by, sort_order_method or pagination.',
+      );
+    }
+
+    // Each part has its own route and saves on its own, so a later failure
+    // leaves the earlier parts saved and the result has to say which ones.
+    const path = `/api/v2/views/${encodeURIComponent(viewID)}`;
+    // PATCH clears a view's group field whenever it is sent a mode, even the
+    // current one, and this tool cannot send the field back.
+    if (metadata['mode'] !== undefined) {
+      const current = normalizeViewDetailPayload(
+        (await reqContext.client.get(path, { query })) as Record<string, unknown>,
+      );
+      if (readRecord(current['data'])?.['mode'] === metadata['mode']) {
+        delete metadata['mode'];
+        delete metadata['view_type'];
+      }
+    }
+    const saved: string[] = [];
+    let savedColumns: string[] = [];
+    let view: Record<string, unknown>;
+    try {
+      // Before the columns, because the view type decides which columns are valid.
+      if (Object.keys(metadata).length > 0) {
+        await reqContext.client.patch(path, { body: metadata, query });
+        saved.push('name, view type or visibility');
+      }
+      if (columns.length > 0) {
+        savedColumns = readSavedViewColumns(
+          await reqContext.client.put(`${path}/columns`, {
+            body: { column_field_ids: columns },
+            query,
+          }),
+        );
+        saved.push('columns');
+      }
+      if (filterUpdate) {
+        await saveViewFilter({
+          reqContext,
+          viewID,
+          query,
+          update: filterUpdate,
+          view: undefined,
+          action: 'Updated',
+        });
+        saved.push('filters, sort or page size');
+      }
+      view = normalizeViewDetailPayload(
+        (await reqContext.client.get(path, { query })) as Record<string, unknown>,
+      );
+    } catch (error) {
+      if (saved.length === 0) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Saved view ${viewID} was only partly updated. Saved: ${saved.join(
+              '; ',
+            )}. Then this failed: ${message} Read the view with get_view before retrying.`,
+          },
+        ],
+        isError: true,
+        structuredContent: { view_id: viewID, saved, error: message },
+      };
+    }
+
+    const structuredContent = {
+      ...view,
+      view_id: viewID,
+      record_preview: {
+        ...viewRecordPreview(view),
+        ...(columns.length > 0 ? { columns: savedColumns } : undefined),
+      },
+    };
+    const droppedColumns = droppedViewColumns(columns, savedColumns);
+    const savedVisibility = readString(readRecord(view['data'])?.['visibility']);
+    const keptVisibility =
+      metadata['visibility'] !== undefined && savedVisibility !== metadata['visibility'] ?
+        savedVisibility
+      : undefined;
+    if (droppedColumns.length > 0 || keptVisibility) {
+      const problems = [
+        ...(droppedColumns.length > 0 ? [describeDroppedViewColumns(droppedColumns, savedColumns)] : []),
+        ...(keptVisibility ?
+          [
+            `its visibility was NOT changed: it stays ${keptVisibility}, because this account may not create workspace views`,
+          ]
+        : []),
+      ];
+      return {
+        content: [
+          { type: 'text', text: `Saved view ${viewID} was only partly updated: ${problems.join('; ')}.` },
+        ],
+        isError: true,
+        structuredContent: {
+          ...structuredContent,
+          not_saved: {
+            ...(droppedColumns.length > 0 ? { columns: droppedColumns } : undefined),
+            ...(keptVisibility ? { visibility: metadata['visibility'] } : undefined),
+          },
+        },
+      };
+    }
     return {
-      content: [{ type: 'text', text: `Updated saved view ${viewID}.` }],
-      structuredContent: payload,
+      content: [
+        {
+          type: 'text',
+          text: [
+            `Updated saved view ${viewID}.`,
+            ...(columns.length > 0 ? [`Saved columns: ${savedColumns.length}.`] : []),
+            ...(filterUpdate ? [describeSavedViewFilter(readRecord(view['filter']) ?? {})] : []),
+          ].join(' '),
+        },
+      ],
+      structuredContent,
     };
   },
 };
@@ -23514,7 +25507,15 @@ export const crmSendInvoiceEmailTool: McpTool = {
     if (!invoiceID) {
       return asErrorResult('`invoice_id` is required.');
     }
+    const requireApproval = args?.['require_approval'] === true || args?.['requireApproval'] === true;
+    const approverUserIDs = readStringArray(args?.['approver_user_ids'] ?? args?.['approverUserIds']);
+    const approvalComment = readString(args?.['approval_comment'] ?? args?.['approvalComment']);
     const { body, query } = buildInvoiceEmailBody(args);
+    if (requireApproval) {
+      body['action'] = 'draft';
+      delete body['send_draft_message_id'];
+      delete body['schedule_draft_message_id'];
+    }
     const response = (await reqContext.client.post(
       `/api/v2/public/invoices/${encodeURIComponent(invoiceID)}/email`,
       {
@@ -23522,6 +25523,52 @@ export const crmSendInvoiceEmailTool: McpTool = {
         query,
       },
     )) as Record<string, unknown>;
+
+    if (requireApproval) {
+      const draftMessageID = readString(response['message_id']) ?? null;
+      let approvalRequest: Record<string, unknown> | null = null;
+      if (approverUserIDs.length > 0) {
+        const approvalBody = {
+          object: 'invoice',
+          record_id: invoiceID,
+          approver_user_ids: approverUserIDs,
+          comment:
+            approvalComment ??
+            `Approval required before sending invoice email draft${
+              draftMessageID ? ` (${draftMessageID})` : ''
+            }.`,
+        };
+        approvalRequest = (await reqContext.client.post(APPROVAL_REQUEST_PATH, {
+          body: approvalBody,
+        })) as Record<string, unknown>;
+      }
+      const approvalStatus = approvalRequest ? 'pending_approval' : 'draft_staged_pending_approval';
+      const gatedResponse: Record<string, unknown> = {
+        ...response,
+        approval_gated: true,
+        approval_status: approvalStatus,
+        draft_message_id: draftMessageID,
+        approval_request: approvalRequest,
+      };
+      const baseSummary = buildInvoiceEmailSummary(response);
+      const approvalNote =
+        approvalRequest ?
+          `Staged as draft (not sent) and submitted invoice approval request. Send only after approval using send_draft_message_id=${
+            draftMessageID ?? 'unknown'
+          }.`
+        : `Staged as draft (not sent; approval required before sending). Pass approver_user_ids to auto-create an approval request, and send only after approval using send_draft_message_id=${
+            draftMessageID ?? 'unknown'
+          }.`;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `${baseSummary} ${approvalNote}`,
+          },
+        ],
+        structuredContent: gatedResponse,
+      };
+    }
 
     return {
       content: [
@@ -23731,7 +25778,7 @@ export const crmActivateInvoiceTool: McpTool = {
       return authError;
     }
 
-    const { invoiceID, params } = buildInvoiceRetrieveParams(args);
+    const { invoiceID, params, query } = buildInvoiceRetrieveParams(args);
     if (!invoiceID) {
       return asErrorResult('`invoice_id` is required.');
     }
@@ -23739,7 +25786,7 @@ export const crmActivateInvoiceTool: McpTool = {
     const response = normalizeV2MutationEnvelopePayload(
       (await reqContext.client.v2Post<Record<string, unknown>>(
         `/invoices/${encodeURIComponent(invoiceID)}/activate`,
-        { query: params },
+        { query },
       )) as unknown as Record<string, unknown>,
     );
     const responseMeta = readRecord(response['meta']);
@@ -23878,7 +25925,7 @@ export const crmPermanentDeleteInvoiceTool: McpTool = {
       return authError;
     }
 
-    const { invoiceID, params } = buildInvoiceRetrieveParams(args);
+    const { invoiceID, params, query } = buildInvoiceRetrieveParams(args);
     if (!invoiceID) {
       return asErrorResult('`invoice_id` is required.');
     }
@@ -23888,7 +25935,7 @@ export const crmPermanentDeleteInvoiceTool: McpTool = {
 
     const response = (await reqContext.client.delete(
       `/api/v2/public/invoices/${encodeURIComponent(invoiceID)}/permanent-delete`,
-      { query: { ...params, confirm: true } },
+      { query: { ...query, confirm: true } },
     )) as Record<string, unknown>;
     const verification = await buildPermanentDeleteVerification({
       entity: 'invoice',
@@ -25248,7 +27295,8 @@ export const crmCreateTicketTool: McpTool = {
   tool: {
     name: 'create_ticket',
     title: 'Create ticket',
-    description: 'Create a ticket in Sanka for support or service workflows.',
+    description:
+      "Create a customer support ticket in Sanka. An employee's IT request goes to desk_create_ticket where Sanka Bot is enabled.",
     inputSchema: TICKET_CREATE_INPUT_SCHEMA,
     outputSchema: TICKET_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -25749,7 +27797,7 @@ export const crmApplyAppBlueprintTool: McpTool = {
     name: 'apply_app_blueprint',
     title: 'Apply app blueprint',
     description:
-      'Apply a validator-approved Sanka workspace blueprint by mutating global side-menu modules, creating missing custom objects, creating or updating permission sets, saving generated guide/Mermaid artifacts, and optionally promoting them to editable guide manuals. Requires confirm=true after explicit user approval; generated blueprints also require allow_generated_blueprint_apply=true.',
+      'Apply a validator-approved Sanka workspace blueprint by mutating global side-menu modules, creating missing custom objects, creating or updating permission sets, and saving the generated guide, flowchart, and ER diagram as editable workspace Docs. Requires confirm=true after explicit user approval; generated blueprints also require allow_generated_blueprint_apply=true.',
     inputSchema: APP_BLUEPRINT_APPLY_INPUT_SCHEMA,
     outputSchema: APP_BLUEPRINT_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -26008,7 +28056,7 @@ export const crmListPropertiesTool: McpTool = {
     name: 'list_properties',
     title: 'List properties',
     description:
-      'List properties for a Sanka object family such as orders, companies, or deals. Use this before creating or updating object records when you need the current property schema. Company billing_cycle and payment_cycle are standard company fields, not a custom-property discovery flow.',
+      'List properties for a Sanka object family such as orders, companies, or deals. Use this before creating or updating object records when you need the current property schema. Pass line_item=true for the line-item properties of deals and other objects with line items. Company billing_cycle and payment_cycle are standard company fields, not a custom-property discovery flow.',
     inputSchema: PROPERTY_LIST_INPUT_SCHEMA,
     outputSchema: LIST_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -26028,24 +28076,32 @@ export const crmListPropertiesTool: McpTool = {
       return authError;
     }
 
-    const { objectName, limit, params } = buildPropertyListParams(args);
+    const { objectName, params } = buildPropertyListParams(args);
     if (!objectName) {
       return asErrorResult('`object_name` is required.');
     }
+    if (isLineItemPropertyRequest(args)) {
+      return listLineItemProperties(reqContext.client.public.properties, objectName, args);
+    }
 
-    const properties = await reqContext.client.public.properties.list(objectName, params, undefined);
-    const results = properties
-      .slice(0, limit)
-      .map((property) => property as unknown as Record<string, unknown>);
+    const { data, page, total, has_next } = await reqContext.client.public.properties.list(
+      objectName,
+      params,
+      undefined,
+    );
+    const results = data.map((property) => property as unknown as Record<string, unknown>);
 
     return buildListResult({
       label: 'properties',
       payload: {
         count: results.length,
         data: results,
-        message: `Returned ${results.length} of ${properties.length} properties.`,
-        page: 1,
-        total: properties.length,
+        has_next,
+        message:
+          `Returned ${results.length} of ${total} properties.` +
+          (has_next ? ` Request page ${page + 1} for the next page.` : ''),
+        page,
+        total,
       },
       previewKeys: ['name', 'internal_name', 'id'],
     });
@@ -26091,10 +28147,39 @@ export const crmGetPropertyTool: McpTool = {
     if (!propertyRef) {
       return asErrorResult('`property_ref` is required.');
     }
+    if (isLineItemPropertyRequest(args)) {
+      const routingError = lineItemPropertyRoutingError(args);
+      if (routingError) {
+        return asErrorResult(routingError);
+      }
+      const lineItemProperty = await findLineItemProperty(
+        reqContext.client.public.properties,
+        objectName,
+        propertyRef,
+        readString(args?.['language']),
+      );
+      if (!lineItemProperty) {
+        return lineItemPropertyNotFound(objectName, propertyRef);
+      }
+      const payload = lineItemProperty as unknown as Record<string, unknown>;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: buildEntityDetailSummary({
+              entity: 'line-item property',
+              payload,
+              previewKeys: ['name', 'internal_name', 'id'],
+            }),
+          },
+        ],
+        structuredContent: payload,
+      };
+    }
 
     const property = (await reqContext.client.public.properties.retrieve(
       propertyRef,
-      params as { object_name: string; workspace_id?: string; 'Accept-Language'?: string },
+      params as { object_name: string; workspace_id?: string; language?: string },
       undefined,
     )) as unknown as Record<string, unknown>;
 
@@ -26127,7 +28212,7 @@ export const crmCreatePropertyTool: McpTool = {
     name: 'create_property',
     title: 'Create property',
     description:
-      'Create a custom property in Sanka or a connected CRM. When provider is supplied, the MCP never performs a Sanka-only mutation; omit provider for Sanka properties. Do not use this for company billing_cycle or payment_cycle; those are standard company fields set through create_company/update_company.',
+      'Create a custom property in Sanka or a connected CRM. When provider is supplied, the MCP never performs a Sanka-only mutation; omit provider for Sanka properties. Pass line_item=true to create a line-item property, a column on the line items of deals and other objects with line items. Do not use this for company billing_cycle or payment_cycle; those are standard company fields set through create_company/update_company.',
     inputSchema: PROPERTY_CREATE_INPUT_SCHEMA,
     outputSchema: PROPERTY_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -26152,7 +28237,15 @@ export const crmCreatePropertyTool: McpTool = {
       return asErrorResult('`object_name` is required.');
     }
 
-    const body = buildPropertyMutationBody(args);
+    const lineItem = isLineItemPropertyRequest(args);
+    const lineItemRoutingError = lineItem ? lineItemPropertyRoutingError(args) : undefined;
+    if (lineItemRoutingError) {
+      return asErrorResult(lineItemRoutingError);
+    }
+    const body = {
+      ...buildPropertyMutationBody(args),
+      ...(lineItem ? lineItemPropertyMutationFields(args) : undefined),
+    };
     const routingError = validateAndNormalizePropertyMutationRouting(body);
     if (routingError) {
       return asErrorResult(routingError);
@@ -26169,7 +28262,7 @@ export const crmCreatePropertyTool: McpTool = {
         {
           type: 'text',
           text: buildEntityMutationSummary({
-            entity: 'Property',
+            entity: lineItem ? 'Line-item property' : 'Property',
             action: 'created',
             payload: response,
             idKeys: ['property_id'],
@@ -26194,7 +28287,7 @@ export const crmUpdatePropertyTool: McpTool = {
     name: 'update_property',
     title: 'Update property',
     description:
-      'Update an existing custom property in Sanka or a connected CRM. When provider is supplied, the MCP never performs a Sanka-only mutation; omit provider for Sanka properties.',
+      'Update an existing custom property in Sanka or a connected CRM. For a Sanka property, fields you leave out keep their current values, and get_property returns the current choices. Use add_choice_values to add a choice and choice_values to replace them all. When provider is supplied, the MCP never performs a Sanka-only mutation; omit provider for Sanka properties.',
     inputSchema: PROPERTY_UPDATE_INPUT_SCHEMA,
     outputSchema: PROPERTY_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -26223,14 +28316,45 @@ export const crmUpdatePropertyTool: McpTool = {
       return asErrorResult('`property_ref` is required.');
     }
 
-    const body = buildPropertyMutationBody(args);
+    let body = buildPropertyMutationBody(args);
+    let propertyID = propertyRef;
+    const lineItem = isLineItemPropertyRequest(args);
+    if (lineItem) {
+      const lineItemRoutingError = lineItemPropertyRoutingError(args);
+      if (lineItemRoutingError) {
+        return asErrorResult(lineItemRoutingError);
+      }
+      const current = await findLineItemProperty(
+        reqContext.client.public.properties,
+        objectName,
+        propertyRef,
+      );
+      if (!current) {
+        return lineItemPropertyNotFound(objectName, propertyRef);
+      }
+      // The API rewrites the whole definition: it needs the name and type again, and it replaces the
+      // choices, which no route returns for a line-item property.
+      const type = readString(body['type']) ?? readString(current.type);
+      if (type === 'choice' && body['choice_values'] === undefined) {
+        return asErrorResult(
+          'Updating a choice line-item property replaces its choices; pass the full `choice_values` list.',
+        );
+      }
+      body = {
+        ...body,
+        ...lineItemPropertyMutationFields(args, current),
+        name: readString(body['name']) ?? current.name,
+        type,
+      };
+      propertyID = current.id;
+    }
     const routingError = validateAndNormalizePropertyMutationRouting(body);
     if (routingError) {
       return asErrorResult(routingError);
     }
 
     const response = (await reqContext.client.public.properties.update(
-      propertyRef,
+      propertyID,
       {
         object_name: objectName,
         ...body,
@@ -26243,7 +28367,7 @@ export const crmUpdatePropertyTool: McpTool = {
         {
           type: 'text',
           text: buildEntityMutationSummary({
-            entity: 'Property',
+            entity: lineItem ? 'Line-item property' : 'Property',
             action: 'updated',
             payload: response,
             idKeys: ['property_id'],
@@ -26295,6 +28419,39 @@ export const crmDeletePropertyTool: McpTool = {
     if (!propertyRef) {
       return asErrorResult('`property_ref` is required.');
     }
+    if (isLineItemPropertyRequest(args)) {
+      const lineItemRoutingError = lineItemPropertyRoutingError(args);
+      if (lineItemRoutingError) {
+        return asErrorResult(lineItemRoutingError);
+      }
+      const current = await findLineItemProperty(
+        reqContext.client.public.properties,
+        objectName,
+        propertyRef,
+      );
+      if (!current) {
+        return lineItemPropertyNotFound(objectName, propertyRef);
+      }
+      const deleted = (await reqContext.client.public.properties.deleteLineItemProperty(
+        current.id,
+        { object_name: objectName },
+        undefined,
+      )) as unknown as Record<string, unknown>;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: buildEntityMutationSummary({
+              entity: 'Line-item property',
+              action: 'deleted',
+              payload: deleted,
+              idKeys: ['property_id'],
+            }),
+          },
+        ],
+        structuredContent: deleted,
+      };
+    }
 
     const routingError = validateAndNormalizePropertyMutationRouting(params);
     if (routingError) {
@@ -26332,7 +28489,7 @@ export const crmDeletePropertyTool: McpTool = {
   },
 };
 
-const APPROVAL_REQUEST_PATH = '/api/v2/approval-requests';
+const APPROVAL_REQUEST_PATH = '/api/v2/public/approval-requests';
 
 export const crmCreateApprovalRequestTool: McpTool = {
   metadata: {
@@ -26373,7 +28530,7 @@ export const crmCreateApprovalRequestTool: McpTool = {
     if (readStringArray(args?.['approver_user_ids']).length === 0) {
       return asErrorResult('`approver_user_ids` is required.');
     }
-    const query = buildApprovalMutationQuery(args);
+    const query = buildApprovalCreateQuery(args);
     const response = (await reqContext.client.post(APPROVAL_REQUEST_PATH, {
       body,
       ...(Object.keys(query).length > 0 ? { query } : undefined),
@@ -26411,18 +28568,23 @@ export const crmListRecordApprovalsTool: McpTool = {
     if (authError) {
       return authError;
     }
-    const { objectName, recordID, params } = buildRecordApprovalsQuery(args);
+    const objectName = readRuleObjectName(args);
+    const recordID = readString(args?.['record_id'] ?? args?.['recordId']);
     if (!objectName) {
       return asErrorResult('`object` is required.');
     }
     if (!recordID) {
       return asErrorResult('`record_id` is required.');
     }
+    const { error, headers } = resolveApprovalWorkspacePin({ reqContext, args });
+    if (error) {
+      return error;
+    }
     const limit = Math.max(1, Math.min(100, readNumber(args?.['limit'], 25)));
-    const payload = (await reqContext.client.get(APPROVAL_REQUEST_PATH, { query: params })) as Record<
-      string,
-      unknown
-    >;
+    const payload = (await reqContext.client.get(APPROVAL_REQUEST_PATH, {
+      query: { object: objectName, record_id: recordID },
+      ...(headers ? { headers } : undefined),
+    })) as Record<string, unknown>;
     return buildRecordApprovalsListResult(payload, limit);
   },
 };
@@ -26467,10 +28629,13 @@ const createRecordApprovalDecisionTool = ({
     if (!historyID) {
       return asErrorResult('`history_id` is required.');
     }
-    const query = buildApprovalMutationQuery(args);
+    const { error, headers } = resolveApprovalWorkspacePin({ reqContext, args });
+    if (error) {
+      return error;
+    }
     const response = (await reqContext.client.post(
       `${APPROVAL_REQUEST_PATH}/${encodeURIComponent(historyID)}/${decision}`,
-      Object.keys(query).length > 0 ? { query } : {},
+      headers ? { headers } : {},
     )) as Record<string, unknown>;
     return buildApprovalRequestMutationResult(decision === 'approve' ? 'approved' : 'rejected', response);
   },
@@ -27116,19 +29281,20 @@ export const crmDeleteItemTool: McpTool = {
     resource: 'items',
     operation: 'write',
     tags: ['crm', 'items'],
-    httpMethod: 'delete',
-    httpPath: '/api/v2/items/{item_id}',
-    operationId: 'public.items.delete',
+    httpMethod: 'post',
+    httpPath: '/api/v2/items/{item_id}/archive',
+    operationId: 'public.items.archive',
   },
   tool: {
     name: 'delete_item',
-    title: 'Delete item',
-    description: 'Archive or delete an item in Sanka by item id or external reference.',
+    title: 'Archive item',
+    description:
+      'Archive an item in Sanka by item id or external reference. This is a soft delete: the item is archived, not permanently deleted.',
     inputSchema: ITEM_DELETE_INPUT_SCHEMA,
     outputSchema: ITEM_MUTATION_OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
-      title: 'Delete item',
+      title: 'Archive item',
       readOnlyHint: false,
       destructiveHint: true,
       openWorldHint: false,
@@ -27137,7 +29303,7 @@ export const crmDeleteItemTool: McpTool = {
   handler: async ({ reqContext, args }) => {
     const authError = requireAuthentication({
       reqContext,
-      toolTitle: 'Delete item',
+      toolTitle: 'Archive item',
     });
     if (authError) {
       return authError;
@@ -27148,25 +29314,32 @@ export const crmDeleteItemTool: McpTool = {
       return asErrorResult('`item_id` is required.');
     }
 
-    const response = (await reqContext.client.public.items.delete(
+    const response = (await reqContext.client.public.items.archive(
       itemID,
       params,
       undefined,
     )) as unknown as Record<string, unknown>;
+    const verification = await buildLifecycleVerification({
+      entity: 'item',
+      id: itemID,
+      params,
+      expectedStatus: 'archived',
+      retrieve: async (id, query) =>
+        (await reqContext.client.public.items.retrieve(id, query, undefined)) as unknown as Record<
+          string,
+          unknown
+        >,
+    });
+    const payload = { ...response, verification };
 
     return {
       content: [
         {
           type: 'text',
-          text: buildEntityMutationSummary({
-            entity: 'Item',
-            action: 'deleted',
-            payload: response,
-            idKeys: ['item_id'],
-          }),
+          text: buildLifecycleMutationSummary({ entity: 'Item', action: 'archived', payload }),
         },
       ],
-      structuredContent: response,
+      structuredContent: payload,
     };
   },
 };
@@ -29293,6 +31466,343 @@ export const crmScoreRecordTool: McpTool = {
         },
       ],
       structuredContent: response,
+    };
+  },
+};
+
+const WORKSPACE_MESSAGE_DRAFT_CREATE_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    to: {
+      type: 'array',
+      description: 'Primary recipient email addresses (at least one required).',
+      items: { type: 'string' },
+    },
+    subject: {
+      type: 'string',
+      description: 'Email subject line.',
+    },
+    body: {
+      type: 'string',
+      description: 'Email body content.',
+    },
+    cc: {
+      type: 'array',
+      description: 'Optional CC email addresses.',
+      items: { type: 'string' },
+    },
+    bcc: {
+      type: 'array',
+      description: 'Optional BCC email addresses.',
+      items: { type: 'string' },
+    },
+    channel_id: {
+      type: 'string',
+      description:
+        'Optional workspace email channel UUID. If omitted, auto-selects when exactly one connected workspace email channel exists.',
+    },
+    schedule_at: {
+      type: 'string',
+      description:
+        'Optional ISO datetime if preparing a draft with a target schedule timestamp (still saved as draft, never sent).',
+    },
+    approval_object: {
+      type: 'string',
+      description:
+        'Optional Sanka object slug (e.g. company, invoice, estimate, subscription) to attach an approval request to.',
+    },
+    approval_record_id: {
+      type: 'string',
+      description:
+        'Optional record UUID to attach an approval request to when approver_user_ids is also supplied.',
+    },
+    approver_user_ids: {
+      type: 'array',
+      description: 'Optional Sanka user IDs to request approval from for this outbound email draft.',
+      items: { type: 'string' },
+    },
+    approval_comment: {
+      type: 'string',
+      description: 'Optional note attached to the created approval request.',
+    },
+  },
+  required: ['to', 'subject', 'body'],
+};
+
+const WORKSPACE_MESSAGE_DRAFT_CREATE_OUTPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    ok: { type: 'boolean' },
+    status: { type: 'string' },
+    thread_id: { type: ['string', 'null'] as any },
+    message_id: { type: ['string', 'null'] as any },
+    channel_id: { type: 'string' },
+    sent_count: { type: 'integer' },
+    approval_gated: { type: 'boolean' },
+    approval_request: { type: ['object', 'null'] as any },
+  },
+  required: ['ok', 'status', 'channel_id'],
+};
+
+export const crmCreateWorkspaceMessageDraftTool: McpTool = {
+  metadata: {
+    resource: 'workspace_messages',
+    operation: 'write',
+    tags: ['crm', 'messages', 'retention', 'billing'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/workspace/messages/compose/messages',
+    operationId: 'public.workspaceMessages.createDraft',
+  },
+  tool: {
+    name: 'create_workspace_message_draft',
+    title: 'Create workspace message draft',
+    description:
+      'Create a new outbound workspace email draft (for retention check-ins, ROI summaries, or billing follow-ups) without sending it. Hardcodes action="draft" so it never sends directly. If channel_id is omitted and exactly one workspace email channel is connected, it auto-selects that channel. Optionally creates a linked Sanka approval request when approval_object, approval_record_id, and approver_user_ids are provided.',
+    inputSchema: WORKSPACE_MESSAGE_DRAFT_CREATE_INPUT_SCHEMA,
+    outputSchema: WORKSPACE_MESSAGE_DRAFT_CREATE_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Create workspace message draft',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Create workspace message draft',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const recipients = readStringArray(args?.['to'] ?? args?.['recipients']);
+    if (recipients.length === 0) {
+      return asErrorResult('`to` must contain at least one recipient email address.');
+    }
+    const subject = readString(args?.['subject']);
+    if (!subject) {
+      return asErrorResult('`subject` is required.');
+    }
+    const body = readString(args?.['body']);
+    if (!body) {
+      return asErrorResult('`body` is required.');
+    }
+    const cc = readStringArray(args?.['cc']);
+    const bcc = readStringArray(args?.['bcc']);
+    const scheduleAt = readString(args?.['schedule_at'] ?? args?.['scheduled_at']);
+    let channelID = readString(args?.['channel_id']);
+
+    if (!channelID) {
+      const bootstrapResp = (await reqContext.client.get(
+        '/api/v2/workspace/messages/compose/bootstrap',
+      )) as Record<string, unknown>;
+      const bootstrapData = readRecord(bootstrapResp['data']) ?? bootstrapResp;
+      const channels =
+        Array.isArray(bootstrapData['channels']) ?
+          bootstrapData['channels']
+            .map((item) => readRecord(item))
+            .filter((item): item is Record<string, unknown> => Boolean(item))
+        : [];
+      if (channels.length === 1) {
+        channelID = readString(channels[0]?.['id'] ?? channels[0]?.['channel_id']);
+      } else if (channels.length === 0) {
+        return asErrorResult(
+          'No connected workspace email channel found. Connect a workspace email channel in Sanka or supply `channel_id`.',
+        );
+      } else {
+        const labels = channels
+          .map((ch) => {
+            const id = readString(ch['id'] ?? ch['channel_id']) ?? 'unknown';
+            const email = readString(ch['email'] ?? ch['from_email'] ?? ch['name']) ?? 'channel';
+            return `${email} (${id})`;
+          })
+          .join(', ');
+        return asErrorResult(
+          `Multiple workspace email channels are connected (${labels}). Please pass \`channel_id\` explicitly.`,
+        );
+      }
+    }
+
+    if (!channelID) {
+      return asErrorResult('Could not resolve a valid `channel_id` for workspace email draft.');
+    }
+
+    const composeResp = (await reqContext.client.post('/api/v2/workspace/messages/compose/messages', {
+      body: {
+        channel_id: channelID,
+        recipients,
+        cc,
+        bcc,
+        subject,
+        body,
+        action: 'draft',
+        ...(scheduleAt ? { schedule_at: scheduleAt } : undefined),
+      },
+    })) as Record<string, unknown>;
+    const composeData = readRecord(composeResp['data']) ?? composeResp;
+    const threadID = readString(composeData['thread_id']) ?? null;
+    const messageID = readString(composeData['message_id']) ?? null;
+    const status = readString(composeData['status']) ?? 'draft';
+
+    const approvalObject = readString(args?.['approval_object']);
+    const approvalRecordID = readString(args?.['approval_record_id']);
+    const approverUserIDs = readStringArray(args?.['approver_user_ids'] ?? args?.['approverUserIds']);
+    const approvalComment = readString(args?.['approval_comment'] ?? args?.['approvalComment']);
+
+    let approvalRequest: Record<string, unknown> | null = null;
+    if (approvalObject && approvalRecordID && approverUserIDs.length > 0) {
+      approvalRequest = (await reqContext.client.post(APPROVAL_REQUEST_PATH, {
+        body: {
+          object: approvalObject,
+          record_id: approvalRecordID,
+          approver_user_ids: approverUserIDs,
+          comment:
+            approvalComment ??
+            `Approval required before sending workspace email draft "${subject}"${
+              messageID ? ` (${messageID})` : ''
+            }.`,
+        },
+      })) as Record<string, unknown>;
+    }
+
+    const structuredContent: Record<string, unknown> = {
+      ok: true,
+      status,
+      thread_id: threadID,
+      message_id: messageID,
+      channel_id: channelID,
+      sent_count: 0,
+      approval_gated: Boolean(approvalRequest),
+      approval_request: approvalRequest,
+    };
+
+    const summary =
+      `Created workspace email draft "${subject}" to ${recipients.join(', ')} ` +
+      `(message_id=${messageID ?? 'unknown'}, thread_id=${
+        threadID ?? 'unknown'
+      }, status=${status}, sent_count=0).` +
+      (approvalRequest ? ' Linked approval request submitted for review before sending.' : ' Not sent.');
+
+    return {
+      content: [{ type: 'text', text: summary }],
+      structuredContent,
+    };
+  },
+};
+
+const STRIPE_BILLING_STATUS_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {},
+};
+
+const STRIPE_BILLING_STATUS_OUTPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    ok: { type: 'boolean' },
+    connected: { type: 'boolean' },
+    recommended_billing_mode: { type: 'string' },
+    stripe_connect_status: { type: ['object', 'null'] as any },
+    stripe_channels: {
+      type: 'array',
+      items: { type: 'object' },
+    },
+  },
+  required: ['ok', 'connected', 'recommended_billing_mode', 'stripe_channels'],
+};
+
+export const crmGetStripeBillingStatusTool: McpTool = {
+  metadata: {
+    resource: 'integrations',
+    operation: 'read',
+    tags: ['crm', 'billing', 'stripe', 'integrations'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/integrations/stripe-connect/status',
+    operationId: 'public.integrations.stripeBillingStatus',
+  },
+  tool: {
+    name: 'get_stripe_billing_status',
+    title: 'Get Stripe billing status',
+    description:
+      'Inspect whether Stripe / Stripe Connect is connected in the current Sanka workspace and list active Stripe integration channels. Use this before choosing between Sanka native billing/collection workflows and Stripe billing/churn workflows.',
+    inputSchema: STRIPE_BILLING_STATUS_INPUT_SCHEMA,
+    outputSchema: STRIPE_BILLING_STATUS_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Get Stripe billing status',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Get Stripe billing status',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const [connectResp, channelsResp] = await Promise.all([
+      reqContext.client.get('/api/v2/integrations/stripe-connect/status').catch(() => null) as Promise<Record<
+        string,
+        unknown
+      > | null>,
+      reqContext.client.get('/api/v2/integrations/channels').catch(() => null) as Promise<Record<
+        string,
+        unknown
+      > | null>,
+    ]);
+
+    const connectData = connectResp ? readRecord(connectResp['data']) ?? connectResp : null;
+    const channelsContainer = channelsResp ? readRecord(channelsResp['data']) ?? channelsResp : null;
+    const rawChannels =
+      Array.isArray(channelsContainer?.['channels']) ? channelsContainer['channels']
+      : Array.isArray(channelsContainer?.['items']) ? channelsContainer['items']
+      : Array.isArray(channelsResp?.['data']) ? (channelsResp['data'] as unknown[])
+      : [];
+
+    const stripeChannels = rawChannels
+      .map((item) => readRecord(item))
+      .filter((item): item is Record<string, unknown> => {
+        if (!item) return false;
+        const provider = (
+          readString(item['provider']) ??
+          readString(item['integration_slug']) ??
+          readString(item['slug']) ??
+          readString(item['name']) ??
+          ''
+        ).toLowerCase();
+        return provider.includes('stripe');
+      });
+
+    const connectConnected = Boolean(
+      connectData?.['connected'] === true ||
+        connectData?.['charges_enabled'] === true ||
+        readString(connectData?.['status']) === 'connected' ||
+        readString(connectData?.['status']) === 'active',
+    );
+    const connected = connectConnected || stripeChannels.length > 0;
+    const recommendedBillingMode = connected ? 'stripe_or_sanka_native' : 'sanka_native';
+
+    const structuredContent: Record<string, unknown> = {
+      ok: true,
+      connected,
+      recommended_billing_mode: recommendedBillingMode,
+      stripe_connect_status: connectData,
+      stripe_channels: stripeChannels,
+    };
+
+    const summary =
+      connected ?
+        `Stripe is connected in this workspace (${stripeChannels.length} Stripe channel(s) found; recommended_billing_mode=${recommendedBillingMode}).`
+      : `Stripe is not connected in this workspace (0 Stripe channels found; recommended_billing_mode=sanka_native).`;
+
+    return {
+      content: [{ type: 'text', text: summary }],
+      structuredContent,
     };
   },
 };

@@ -11,7 +11,6 @@ contracts. Availability in a client still depends on the hosted MCP release.
 | Scan | `start_migration_plan` queues source inventory inspection and dry-run planning; `get_migration` and `get_migration_plan` read progress and evidence. | inspect_migration/list_migration_source_objects/scan_migration and stored inventory reports now cover standalone record inventory; provider support remains API-owned. |
 | Map | Plan inspection, reviewed route selection and existing `create_ferry_diagram`/`update_ferry_diagram` design tools. | A diagram is not an executable mapping. get_migration_mapping/save_migration_mapping/validate_migration_mapping now cover complete field edits and sampled validation using reviewed hashes. AI proposals, destination schema reconciliation and reusable mapping-template operations remain separate. |
 | Transfers | `create_migration`, `create_program_migration`, apply/pause/resume/cancel, verification readers/writes; ingestion source/batch lifecycle; import/export job tools also already exist. | Record import/export jobs are not substitutes for migration plans. Connector support, quotas, source/target bindings and verification remain server-owned. |
-| Code migration | Code project/migration records and scan/plan/apply/verify artifact registration. | Client-generated evidence only; no hosted repository/code/test execution. |
 
 ## Program configuration tools
 

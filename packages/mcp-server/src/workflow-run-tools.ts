@@ -70,6 +70,40 @@ const DIRECT_CRM_INVOICE_WORKFLOW_TYPE = 'deal_to_invoice';
 const DIRECT_CRM_INVOICE_LOCK_MESSAGE =
   'Direct CRM deal_to_invoice is disabled. Tell the user Sanka must first create or reuse a Sanka Order so billing can be generated correctly, ask for confirmation, then use workflow_type=deal_to_order before creating invoices or subscriptions from the Order.';
 const V2_WORKFLOW_RUN_PREVIEW_PATH = '/api/v2/public/workflow-runs/preview';
+const DEAL_ORIGIN_WORKFLOW_TYPES = new Set([
+  'deal_to_estimate',
+  'deal_to_order',
+  'deal_to_subscription',
+  'deal_to_order_handoff',
+]);
+
+const isHubSpotUrl = (value: string): boolean => {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host === 'hubspot.com' || host.endsWith('.hubspot.com');
+  } catch {
+    return false;
+  }
+};
+
+// A deal workflow reads its deal from a HubSpot Deal URL or a record id. Any other URL (a
+// meeting recording, a web page) would reach the API as a deal without an id; stop it here
+// with what to do instead.
+const unsupportedDealSourceUrl = (
+  workflowType: string,
+  sourceRecord: Record<string, unknown>,
+): ToolCallResult | undefined => {
+  const url = readString(sourceRecord['url']);
+  const hasID = ['record_id', 'id', 'external_id'].some((key) => readString(sourceRecord[key]));
+  if (!DEAL_ORIGIN_WORKFLOW_TYPES.has(workflowType) || !url || hasID || isHubSpotUrl(url)) {
+    return undefined;
+  }
+  return asErrorResult(
+    `source_record.url is not a HubSpot Deal URL, so ${workflowType} cannot use it. No workflow request was sent. ` +
+      'Deal workflows start from a HubSpot Deal URL or a Sanka, HubSpot or Salesforce deal id. ' +
+      'For a meeting recording link such as tl;dv, call get_meeting and work from its notes; to make an estimate from it, confirm the customer and line items with the user and call create_estimate.',
+  );
+};
 const V2_WORKFLOW_RUN_START_PATH = '/api/v2/public/workflow-runs/start';
 
 const WORKFLOW_LANGUAGE_SCHEMA = {
@@ -77,7 +111,15 @@ const WORKFLOW_LANGUAGE_SCHEMA = {
   enum: ['en', 'ja'],
   default: 'en',
   description:
-    'Optional document and app URL language. Defaults to en for MCP/agent workflows; pass ja for Japanese output.',
+    'Optional workflow and app URL language. Defaults to en. Generated PDFs use their selected template document language; this is only a fallback for unpinned legacy templates.',
+};
+
+const EXPECTED_WORKSPACE_SCHEMA = {
+  type: 'string' as const,
+  minLength: 1,
+  pattern: '\\S',
+  description:
+    'Internal workspace UUID shown in the current app or preview. When provided, stop if this MCP session has switched workspaces. Refresh the app before retrying.',
 };
 
 const WORKFLOW_RUN_OUTPUT_SCHEMA = {
@@ -165,6 +207,7 @@ const RESOLVE_RECORD_INPUT_SCHEMA = {
 const PREVIEW_WORKFLOW_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
+    expected_workspace_id: EXPECTED_WORKSPACE_SCHEMA,
     workflow_type: WORKFLOW_TYPE_SCHEMA,
     source_record: SOURCE_RECORD_SCHEMA,
     options: {
@@ -377,6 +420,7 @@ const PREVIEW_WORKFLOW_INPUT_SCHEMA = {
 const START_WORKFLOW_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
+    expected_workspace_id: EXPECTED_WORKSPACE_SCHEMA,
     workflow_type: WORKFLOW_TYPE_SCHEMA,
     source_record: SOURCE_RECORD_SCHEMA,
     options: {
@@ -507,6 +551,7 @@ const START_WORKFLOW_INPUT_SCHEMA = {
 const GET_WORKFLOW_RUN_INPUT_SCHEMA = {
   type: 'object' as const,
   properties: {
+    expected_workspace_id: EXPECTED_WORKSPACE_SCHEMA,
     run_id: {
       type: 'string',
       description: 'Workflow run id returned by start_workflow.',
@@ -639,18 +684,23 @@ const workflowResult = (payload: Record<string, unknown>, fallbackSummary: strin
   };
 };
 
-const workflowWorkspaceHeaders = async (
+export const workflowWorkspaceHeaders = async (
   reqContext: Parameters<McpTool['handler']>[0]['reqContext'],
+  expectedWorkspaceID?: string,
 ): Promise<{ error?: ToolCallResult; headers?: Record<string, string> }> => {
-  const mcpSessionID = reqContext.mcpSessionId?.trim();
-  if (!mcpSessionID) {
-    return {};
-  }
-
-  const sessionResponse = (await reqContext.client.get('/api/v2/public/auth/session', {
-    headers: {
-      'X-Sanka-MCP-Session-ID': mcpSessionID,
+  const mismatch = (): { error: ToolCallResult } => ({
+    error: {
+      ...asErrorResult(
+        'The workspace has changed or could not be verified. Refresh Sanka before retrying. No workflow request was sent.',
+      ),
+      structuredContent: { error: 'WORKSPACE_CONTEXT_MISMATCH' },
     },
+  });
+  // The OAuth connection's API token carries its current workspace (switch_workspace
+  // moves it), so the session read needs no MCP session header.
+  const mcpSessionID = reqContext.mcpSessionId?.trim();
+  const sessionResponse = (await reqContext.client.get('/api/v2/public/auth/session', {
+    ...(mcpSessionID ? { headers: { 'X-Sanka-MCP-Session-ID': mcpSessionID } } : {}),
   })) as Record<string, unknown>;
   const sessionData = readObject(sessionResponse['data']);
   const currentWorkspace =
@@ -659,6 +709,9 @@ const workflowWorkspaceHeaders = async (
     readString(currentWorkspace?.['id']) ??
     readString(currentWorkspace?.['workspace_id']) ??
     readString(sessionData?.['workspace_id']);
+  if (expectedWorkspaceID && workspaceID !== expectedWorkspaceID) {
+    return mismatch();
+  }
   if (!workspaceID) {
     return {
       error: asErrorResult(
@@ -671,7 +724,7 @@ const workflowWorkspaceHeaders = async (
     headers: {
       'X-Sanka-Expected-Workspace-ID': workspaceID,
       'X-Sanka-MCP': 'true',
-      'X-Sanka-MCP-Session-ID': mcpSessionID,
+      ...(mcpSessionID ? { 'X-Sanka-MCP-Session-ID': mcpSessionID } : {}),
     },
   };
 };
@@ -681,11 +734,13 @@ const postWorkflowRunEndpoint = async ({
   path,
   body,
   summary,
+  expectedWorkspaceID,
 }: {
   reqContext: Parameters<McpTool['handler']>[0]['reqContext'];
   path: string;
   body: Record<string, unknown>;
   summary: string;
+  expectedWorkspaceID?: string | undefined;
 }): Promise<ToolCallResult> => {
   const authError = requireAuthentication({
     reqContext,
@@ -695,7 +750,7 @@ const postWorkflowRunEndpoint = async ({
     return authError;
   }
 
-  const workspaceBinding = await workflowWorkspaceHeaders(reqContext);
+  const workspaceBinding = await workflowWorkspaceHeaders(reqContext, expectedWorkspaceID);
   if (workspaceBinding.error) {
     return workspaceBinding.error;
   }
@@ -785,6 +840,10 @@ export const previewWorkflowTool: McpTool = {
     if (!sourceRecord) {
       return asErrorResult('`source_record` is required.');
     }
+    const urlError = unsupportedDealSourceUrl(workflowType, sourceRecord);
+    if (urlError) {
+      return urlError;
+    }
     const options = readObject(args?.['options']) ?? {};
     const language = readWorkflowLanguage(args, options);
     if (isSalesforceQuoteReadinessPreview(workflowType)) {
@@ -808,6 +867,7 @@ export const previewWorkflowTool: McpTool = {
         path: '/api/v2/public/cpq/quote-readiness/salesforce/preview',
         body,
         summary: 'Previewed Salesforce quote readiness',
+        expectedWorkspaceID: readString(args?.['expected_workspace_id']),
       });
     }
     return postWorkflowRunEndpoint({
@@ -820,6 +880,7 @@ export const previewWorkflowTool: McpTool = {
         language,
       },
       summary: 'Previewed workflow',
+      expectedWorkspaceID: readString(args?.['expected_workspace_id']),
     });
   },
 };
@@ -860,6 +921,10 @@ export const startWorkflowTool: McpTool = {
     if (!sourceRecord) {
       return asErrorResult('`source_record` is required.');
     }
+    const urlError = unsupportedDealSourceUrl(workflowType, sourceRecord);
+    if (urlError) {
+      return urlError;
+    }
     const options = readObject(args?.['options']) ?? {};
     const language = readWorkflowLanguage(args, options);
     return postWorkflowRunEndpoint({
@@ -873,6 +938,7 @@ export const startWorkflowTool: McpTool = {
         language,
       },
       summary: 'Started workflow',
+      expectedWorkspaceID: readString(args?.['expected_workspace_id']),
     });
   },
 };
@@ -913,7 +979,10 @@ export const getWorkflowRunTool: McpTool = {
     if (!runID) {
       return asErrorResult('`run_id` is required.');
     }
-    const workspaceBinding = await workflowWorkspaceHeaders(reqContext);
+    const workspaceBinding = await workflowWorkspaceHeaders(
+      reqContext,
+      readString(args?.['expected_workspace_id']),
+    );
     if (workspaceBinding.error) {
       return workspaceBinding.error;
     }

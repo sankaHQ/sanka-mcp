@@ -7,8 +7,24 @@ type AgentBrowserClientOptions = {
 
 const trimOutput = (value: string): string => value.trim();
 
+/**
+ * Launch options for a proxied session. `<-loopback>` stops Chrome's built-in bypass for
+ * localhost and loopback addresses, and WebRTC may not send UDP around the proxy.
+ */
+const proxiedLaunchArgs = (proxy: string): string[] => [
+  '--proxy',
+  proxy,
+  '--proxy-bypass',
+  '<-loopback>',
+  '--args',
+  '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+];
+
 export class AgentBrowserClient implements BrowserDriverClient {
   private readonly bin: string;
+  // agent-browser relaunches a session's browser when a command's launch options differ from the
+  // running ones, so every command of a session repeats the options it was opened with.
+  private readonly launchArgs = new Map<string, string[]>();
 
   constructor(options?: AgentBrowserClientOptions) {
     this.bin = options?.bin ?? process.env['AGENT_BROWSER_BIN'] ?? 'agent-browser';
@@ -19,7 +35,9 @@ export class AgentBrowserClient implements BrowserDriverClient {
   }
 
   closeSession(session: string): Promise<BrowserCommandResult> {
-    return this.run(['--session', session, 'close'], 15000);
+    const launch = this.launchArgs.get(session) ?? [];
+    this.launchArgs.delete(session);
+    return this.run(['--session', session, ...launch, 'close'], 15000);
   }
 
   open(input: {
@@ -28,13 +46,19 @@ export class AgentBrowserClient implements BrowserDriverClient {
     url: string;
     headed: boolean;
     timeoutMs: number;
+    proxy?: string;
   }): Promise<BrowserCommandResult> {
+    const launch = input.proxy ? proxiedLaunchArgs(input.proxy) : [];
+    if (launch.length > 0) {
+      this.launchArgs.set(input.session, launch);
+    }
     return this.run(
       [
         '--session',
         input.session,
         '--profile',
         input.profilePath,
+        ...launch,
         ...(input.headed ? ['--headed'] : []),
         'open',
         input.url,
@@ -105,7 +129,14 @@ export class AgentBrowserClient implements BrowserDriverClient {
     command: string[],
   ): Promise<BrowserCommandResult> {
     return this.run(
-      ['--session', input.session, '--profile', input.profilePath, ...command],
+      [
+        '--session',
+        input.session,
+        '--profile',
+        input.profilePath,
+        ...(this.launchArgs.get(input.session) ?? []),
+        ...command,
+      ],
       input.timeoutMs,
     );
   }

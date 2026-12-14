@@ -1,7 +1,7 @@
 // File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
 import Sanka from 'sanka-sdk';
-import { Tool } from '@modelcontextprotocol/sdk/types.js';
+import type { ElicitRequestFormParams, ElicitResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ResolvedClientAuth } from './auth';
 import { ToolProfile } from './profile';
 
@@ -78,6 +78,12 @@ export type McpRequestContext = {
   toolProfile?: ToolProfile | undefined;
   auth?: ResolvedClientAuth | undefined;
   downloadBaseUrl?: string | undefined;
+  /**
+   * Asks the person a question through their AI client (MCP form elicitation) while the tool call
+   * waits. Set only when the client declared form elicitation on this connection; otherwise the
+   * tool returns the question to the model instead. Never ask for a secret with it.
+   */
+  elicit?: ((params: ElicitRequestFormParams) => Promise<ElicitResult>) | undefined;
 };
 
 export type HandlerFunction = ({
@@ -141,7 +147,7 @@ const decodeContentDispositionFilename = (value: string): string => {
   }
 };
 
-const readContentDispositionFilename = (contentDisposition: string | null): string | undefined => {
+export const readContentDispositionFilename = (contentDisposition: string | null): string | undefined => {
   if (!contentDisposition) {
     return undefined;
   }
@@ -165,23 +171,74 @@ const readContentDispositionFilename = (contentDisposition: string | null): stri
   return undefined;
 };
 
+export type BinaryDownloadOptions = {
+  inlineBase64Limit?: number | undefined;
+  sessionId?: string | undefined;
+  storeLargeDownload?: StoreBinaryDownload | undefined;
+  createDownloadUrl?: CreateBinaryDownloadUrl | undefined;
+};
+
+export async function readBinaryResponse(response: Response, limit: number): Promise<Buffer | undefined> {
+  // Enforce the stream length even when Content-Length is missing or inaccurate.
+  if (Number(response.headers.get('content-length')) > limit) {
+    await response.body?.cancel();
+    return undefined;
+  }
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  if (reader) {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        if (length > limit) {
+          await reader.cancel();
+          return undefined;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  return Buffer.concat(chunks, length);
+}
+
 export async function asBinaryDownloadResult(
   response: Response,
   fallbackFilename = 'download',
-  options?: {
-    inlineBase64Limit?: number | undefined;
-    sessionId?: string | undefined;
-    storeLargeDownload?: StoreBinaryDownload | undefined;
-    createDownloadUrl?: CreateBinaryDownloadUrl | undefined;
-  },
+  options?: BinaryDownloadOptions,
 ): Promise<ToolCallResult> {
-  const blob = await response.blob();
-  const arrayBuffer = await blob.arrayBuffer();
-  const mimeType = blob.type || response.headers.get('content-type') || 'application/octet-stream';
+  const buffer = await readBinaryResponse(response, 32 * 1024 * 1024);
+  if (!buffer) throw new Error('Binary download exceeds the 32 MiB transfer limit.');
   const contentDisposition = response.headers.get('content-disposition');
-  const filename = readContentDispositionFilename(contentDisposition) ?? fallbackFilename;
-  const byteLength = arrayBuffer.byteLength;
-  const data = Buffer.from(arrayBuffer).toString('base64');
+  return binaryDownloadResult(
+    {
+      contentBase64: buffer.toString('base64'),
+      contentDisposition,
+      filename: readContentDispositionFilename(contentDisposition) ?? fallbackFilename,
+      mimeType: response.headers.get('content-type') || 'application/octet-stream',
+      byteLength: buffer.byteLength,
+    },
+    options,
+  );
+}
+
+/** The download result for a file already encoded as base64: inline, or kept in the download store. */
+export function binaryDownloadResult(
+  file: {
+    contentBase64: string;
+    contentDisposition: string | null;
+    filename: string;
+    mimeType: string;
+    byteLength: number;
+  },
+  options?: BinaryDownloadOptions,
+): ToolCallResult {
+  const { contentDisposition, filename, mimeType, byteLength } = file;
+  const data = file.contentBase64;
   const inlineBase64Limit = options?.inlineBase64Limit;
 
   if (options?.storeLargeDownload && inlineBase64Limit !== undefined && data.length > inlineBase64Limit) {

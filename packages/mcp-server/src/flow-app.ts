@@ -1,0 +1,161 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import { crmCurrentWorkspaceTool } from './crm-tools';
+import { McpTool, asErrorResult } from './types';
+import { requireAuthentication } from './tool-auth';
+import { workflowWorkspaceHeaders } from './workflow-run-tools';
+import { flowWorkspaceOrigin, flowWidgetOrigin } from './flow-workspace-config';
+import { sankaBotIcons } from './bot-icon';
+
+export const FLOW_APP_URI = 'ui://sanka/flow-workspace-v6';
+const LEGACY_FLOW_APP_URIS = [
+  'ui://sanka/flow-workspace',
+  'ui://sanka/flow-workspace-v2',
+  'ui://sanka/flow-workspace-v3',
+  'ui://sanka/flow-workspace-v4',
+  'ui://sanka/flow-workspace-v5',
+];
+export const FLOW_APP_MIME_TYPE = 'text/html;profile=mcp-app';
+export const isFlowAppEnabled = (): boolean => process.env['SANKA_MCP_FLOW_APP_ENABLED'] === '1';
+
+export const flowWorkspaceTool: McpTool = {
+  metadata: { resource: 'auth', operation: 'read', tags: ['flow', 'app'] },
+  tool: {
+    ...crmCurrentWorkspaceTool.tool,
+    name: 'open_flow_workspace',
+    title: 'Flow workspace',
+    description:
+      'Open the connected Sanka workspace in ChatGPT. Full workspace access provides the maintained record screens, workflows, approvals, and reports. Full workspace access must be authorized before opening the embedded workspace. An optional workspace-relative page opens a specific page or record.',
+    inputSchema: {
+      type: 'object',
+      properties: { page: { type: 'string', maxLength: 2048 } },
+      additionalProperties: false,
+    },
+    icons: sankaBotIcons,
+    annotations: {
+      title: 'Flow workspace',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+    _meta: {
+      ui: { resourceUri: FLOW_APP_URI },
+      'openai/ui': { entrypoints: [{ type: 'global' }, { type: 'thread' }] },
+    },
+  },
+  // Invoked only through the existing dispatcher: scope, validation and audit apply.
+  handler: async (input) => {
+    const result = await crmCurrentWorkspaceTool.handler(input);
+    if (result.isError) return result;
+    const { reqContext } = input;
+    const oauth = reqContext.auth?.oauth;
+    // Full Flow workspace access exists only on the ChatGPT connector's own grant.
+    const access = oauth?.workspace_access || 'invoice_pilot';
+    const available = Boolean(flowWorkspaceOrigin() && oauth?.nativeOAuth);
+    return {
+      ...result,
+      structuredContent: {
+        ...result.structuredContent,
+        workspace_access: access,
+        full_workspace_available: available,
+        ...(typeof input.args?.['page'] === 'string' ? { page: input.args['page'] } : {}),
+      },
+    };
+  },
+};
+
+export const flowInvoiceTool: McpTool = {
+  metadata: {
+    resource: 'invoices',
+    operation: 'read',
+    tags: ['flow', 'app', 'invoices'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/invoices/{invoice_id}',
+    operationId: 'public.invoices.retrieve',
+  },
+  tool: {
+    name: 'get_flow_invoice',
+    title: 'Review saved invoice',
+    description:
+      'Read a saved invoice and its line items in the workspace displayed by Sanka. Accepts its UUID, number or exact external reference for timeout recovery.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        invoice_id: { type: 'string', minLength: 1 },
+        expected_workspace_id: { type: 'string', minLength: 1 },
+      },
+      required: ['invoice_id', 'expected_workspace_id'],
+      additionalProperties: false,
+    },
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  handler: async ({ reqContext, args }) => {
+    const denied = requireAuthentication({ reqContext, toolTitle: 'Review saved invoice' });
+    if (denied) return denied;
+    const expected =
+      typeof args?.['expected_workspace_id'] === 'string' ? args['expected_workspace_id'].trim() : '';
+    const invoiceID = typeof args?.['invoice_id'] === 'string' ? args['invoice_id'].trim() : '';
+    if (!expected || !invoiceID) return asErrorResult('Invoice and workspace are required.');
+    const binding = await workflowWorkspaceHeaders(reqContext, expected);
+    if (binding.error) return binding.error;
+    // Pin both detail and line-item reads even if a legacy session switches after
+    // the fresh context check. Connector tokens additionally enforce this in V2.
+    const headers = { ...binding.headers, 'X-Workspace-Code': expected };
+    const invoice = (await reqContext.client.public.invoices.retrieve(
+      invoiceID,
+      {},
+      { headers },
+    )) as unknown as Record<string, unknown>;
+    const id = typeof invoice['id'] === 'string' ? invoice['id'] : '';
+    if (!id) return asErrorResult('The saved invoice could not be identified.');
+    const lineItems = await reqContext.client.public.invoices.listLineItems(id, { headers });
+    return {
+      content: [{ type: 'text', text: 'Read back the saved invoice and line items.' }],
+      structuredContent: { ...invoice, line_items: lineItems },
+    };
+  },
+};
+
+export const flowAppResource = {
+  uri: FLOW_APP_URI,
+  name: 'flow-workspace',
+  title: 'Flow workspace',
+  mimeType: FLOW_APP_MIME_TYPE,
+};
+
+export async function readFlowAppResource(uri: string) {
+  if (uri !== FLOW_APP_URI && !LEGACY_FLOW_APP_URIS.includes(uri))
+    throw new McpError(ErrorCode.InvalidParams, 'Unknown resource');
+  const workspaceOrigin = flowWorkspaceOrigin();
+  const html = await readFile(join(__dirname, 'flow-app.html'), 'utf8');
+  const configuration = JSON.stringify({ workspaceOrigin }).replace(/</g, '\\u003c');
+  return {
+    contents: [
+      {
+        uri,
+        mimeType: FLOW_APP_MIME_TYPE,
+        text: html.replace(
+          '<!-- WORKSPACE_CONFIG -->',
+          `<script type="application/json" id="workspace-config">${configuration}</script>`,
+        ),
+        _meta: {
+          ui: {
+            ...(flowWidgetOrigin() ? { domain: flowWidgetOrigin() } : {}),
+            csp: {
+              connectDomains: [],
+              resourceDomains: [],
+              ...(workspaceOrigin ? { frameDomains: [workspaceOrigin.replace('://', '://*.')] } : {}),
+            },
+            prefersBorder: false,
+          },
+          'openai/ui': {
+            preferredDisplayMode: 'fullscreen',
+            availableDisplayModes: ['inline', 'fullscreen'],
+          },
+        },
+      },
+    ],
+  };
+}

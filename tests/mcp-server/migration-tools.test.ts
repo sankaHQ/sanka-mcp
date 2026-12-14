@@ -165,6 +165,22 @@ describe('read-only migration tools', () => {
     });
     expect(result.structuredContent).toMatchObject(payload);
   });
+  it('adds the reviewed plan as a pending proposal beside the unchanged plan payload', async () => {
+    const payload = { data: { status: 'requires_approval', plan_hash: 'sha256:plan' } };
+    const result = await tool('get_migration_plan').handler({
+      reqContext: context(jest.fn().mockResolvedValue(payload)),
+      args: { workspace_id: workspace, migration_id: 'migration-1' },
+    });
+    expect(result.structuredContent).toMatchObject({
+      ...payload,
+      proposal: {
+        id: 'sha256:plan',
+        workspace_id: workspace,
+        status: 'pending',
+        changes: [{ inputs: { migration_id: 'migration-1' }, dry_run_sha256: 'sha256:plan' }],
+      },
+    });
+  });
   it('preserves the API journey stages, bounded blockers and absent optional fields', async () => {
     const payload = {
       data: {

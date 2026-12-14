@@ -117,17 +117,56 @@ import {
   PublicContactRequest,
   PublicContactResponse,
 } from './contacts';
+import * as ContractsAPI from './contracts';
+import {
+  ContractArchiveData,
+  ContractCopyRecipientData,
+  ContractCopyRecipientInput,
+  ContractCreateData,
+  ContractCreateFromTemplateParams,
+  ContractFieldType,
+  ContractListData,
+  ContractListParams,
+  ContractPlaceFieldInput,
+  ContractPlaceFieldsParams,
+  ContractRecordData,
+  ContractReplaceRecipientsData,
+  ContractReplaceRecipientsParams,
+  ContractSavePlaceFieldsData,
+  ContractSaveSignersData,
+  ContractSaveSignersParams,
+  ContractScheduleSendData,
+  ContractScheduleSendParams,
+  ContractSendRequestData,
+  ContractSendRequestParams,
+  ContractSignatureFieldData,
+  ContractSignerData,
+  ContractSignerInput,
+  ContractSortDirection,
+  ContractTemplateListData,
+  ContractTemplateSummaryData,
+  ContractTimelineEventData,
+  ContractUpdateMetadataParams,
+  ContractUsageStatus,
+  ContractVoidData,
+  ContractWorkflowStateData,
+  ContractWorkspaceParams,
+  Contracts,
+} from './contracts';
 import * as DealsAPI from './deals';
 import {
   Case,
   DealCreateParams,
+  DealCreatePipelineParams,
   DealDeleteParams,
   DealListParams,
   DealListPipelinesParams,
   DealListPipelinesResponse,
   DealListResponse,
+  DealPipeline,
   DealRetrieveParams,
   DealUpdateParams,
+  DealUpdatePipelineParams,
   Deals,
   PublicCaseRequest,
   PublicCaseResponse,
@@ -175,6 +214,80 @@ import {
 } from './expenses';
 import * as ExportsAPI from './exports';
 import { ExportCreateParams, ExportListParams, ExportListResponse, Exports } from './exports';
+import * as GoalsAPI from './goals';
+import {
+  GoalAmount,
+  GoalAssignment,
+  GoalCreateParams,
+  GoalData,
+  GoalDeleteParams,
+  GoalDetailData,
+  GoalFilterExpression,
+  GoalLanguageParams,
+  GoalListData,
+  GoalListItem,
+  GoalListMetricsParams,
+  GoalListParams,
+  GoalMeasureOption,
+  GoalMetric,
+  GoalMetricCatalog,
+  GoalMetricDefinition,
+  GoalMonthPoint,
+  GoalOption,
+  GoalOwner,
+  GoalPeriod,
+  GoalPeriodProgress,
+  GoalPersonProgress,
+  GoalProgressData,
+  GoalProgressRange,
+  GoalRetrieveParams,
+  GoalRetrieveProgressParams,
+  GoalSetTargetsParams,
+  GoalSourceOption,
+  GoalTargetCell,
+  GoalTargetRow,
+  GoalTemplate,
+  GoalUnit,
+  GoalUpdateParams,
+  GoalWorkspaceParams,
+  Goals,
+} from './goals';
+import * as PresentationsAPI from './presentations';
+import {
+  Presentation,
+  PresentationCatalog,
+  PresentationCreateExportParams,
+  PresentationCreateParams,
+  PresentationDeck,
+  PresentationExport,
+  PresentationExportFormat,
+  PresentationExportParams,
+  PresentationExportStatus,
+  PresentationImage,
+  PresentationImportImageParams,
+  PresentationList,
+  PresentationListParams,
+  PresentationOp,
+  PresentationOpName,
+  PresentationPageSize,
+  PresentationPreview,
+  PresentationPreviewParams,
+  PresentationPreviewSlide,
+  PresentationPreviewWidth,
+  PresentationProduct,
+  PresentationReplaceParams,
+  PresentationRetrieveParams,
+  PresentationSlideFit,
+  PresentationSummary,
+  PresentationThemeChoice,
+  PresentationUpdateParams,
+  PresentationUpdatedVia,
+  PresentationUploadImageParams,
+  PresentationWarning,
+  PresentationWorkspaceParams,
+  Presentations,
+  ProgramPresentations,
+} from './presentations';
 import * as ImportsAPI from './imports';
 import {
   ImportCreateParams,
@@ -232,6 +345,7 @@ import {
 } from './invoices';
 import * as ItemsAPI from './items';
 import {
+  ItemArchiveParams,
   ItemCreateParams,
   ItemDeleteParams,
   ItemListParams,
@@ -355,6 +469,8 @@ import {
   FerryDiagramSummary,
   FerryDiagramUpdateParams,
   FerryDiagramViewport,
+  MigrationDiagramShape,
+  MigrationDiagramStrokeStyle,
 } from './ferry-diagrams';
 import * as FerryProgramsAPI from './ferry-programs';
 import {
@@ -416,6 +532,8 @@ import {
 } from './payments';
 import * as PropertiesAPI from './properties';
 import {
+  LineItemPropertyDeleteParams,
+  LineItemPropertyListParams,
   Properties,
   Property,
   PropertyCreateParams,
@@ -560,6 +678,12 @@ export class Public extends APIResource {
   bills: BillsAPI.Bills = new BillsAPI.Bills(this._client);
   disbursements: DisbursementsAPI.Disbursements = new DisbursementsAPI.Disbursements(this._client);
   reports: ReportsAPI.Reports = new ReportsAPI.Reports(this._client);
+  goals: GoalsAPI.Goals = new GoalsAPI.Goals(this._client);
+  contracts: ContractsAPI.Contracts = new ContractsAPI.Contracts(this._client);
+  presentations: PresentationsAPI.Presentations = new PresentationsAPI.Presentations(this._client);
+  programPresentations: PresentationsAPI.ProgramPresentations = new PresentationsAPI.ProgramPresentations(
+    this._client,
+  );
   workflows: WorkflowsAPI.Workflows = new WorkflowsAPI.Workflows(this._client);
   calendar: CalendarAPI.Calendar = new CalendarAPI.Calendar(this._client);
   auth: AuthAPI.Auth = new AuthAPI.Auth(this._client);
@@ -598,6 +722,10 @@ Public.Slips = Slips;
 Public.Bills = Bills;
 Public.Disbursements = Disbursements;
 Public.Reports = Reports;
+Public.Goals = Goals;
+Public.Contracts = Contracts;
+Public.Presentations = Presentations;
+Public.ProgramPresentations = ProgramPresentations;
 Public.Workflows = Workflows;
 Public.Calendar = Calendar;
 Public.Auth = Auth;
@@ -756,6 +884,8 @@ export declare namespace Public {
     type FerryDiagramColor as FerryDiagramColor,
     type FerryDiagramEdgeType as FerryDiagramEdgeType,
     type FerryDiagramCardinality as FerryDiagramCardinality,
+    type MigrationDiagramShape as MigrationDiagramShape,
+    type MigrationDiagramStrokeStyle as MigrationDiagramStrokeStyle,
     type FerryDiagramPosition as FerryDiagramPosition,
     type FerryDiagramViewport as FerryDiagramViewport,
     type FerryDiagramNodeData as FerryDiagramNodeData,
@@ -825,6 +955,7 @@ export declare namespace Public {
     type ItemUpdateParams as ItemUpdateParams,
     type ItemListParams as ItemListParams,
     type ItemDeleteParams as ItemDeleteParams,
+    type ItemArchiveParams as ItemArchiveParams,
   };
 
   export {
@@ -868,12 +999,15 @@ export declare namespace Public {
     type PublicCaseResponse as PublicCaseResponse,
     type DealListResponse as DealListResponse,
     type DealListPipelinesResponse as DealListPipelinesResponse,
+    type DealPipeline as DealPipeline,
     type DealCreateParams as DealCreateParams,
     type DealRetrieveParams as DealRetrieveParams,
     type DealUpdateParams as DealUpdateParams,
     type DealListParams as DealListParams,
     type DealDeleteParams as DealDeleteParams,
     type DealListPipelinesParams as DealListPipelinesParams,
+    type DealCreatePipelineParams as DealCreatePipelineParams,
+    type DealUpdatePipelineParams as DealUpdatePipelineParams,
   };
 
   export {
@@ -1027,6 +1161,8 @@ export declare namespace Public {
     type PropertyUpdateParams as PropertyUpdateParams,
     type PropertyListParams as PropertyListParams,
     type PropertyDeleteParams as PropertyDeleteParams,
+    type LineItemPropertyListParams as LineItemPropertyListParams,
+    type LineItemPropertyDeleteParams as LineItemPropertyDeleteParams,
   };
 
   export {
@@ -1106,6 +1242,116 @@ export declare namespace Public {
     type ReportUpdateParams as ReportUpdateParams,
     type ReportListParams as ReportListParams,
     type ReportDeleteParams as ReportDeleteParams,
+  };
+
+  export {
+    Goals as Goals,
+    type GoalMetric as GoalMetric,
+    type GoalAmount as GoalAmount,
+    type GoalAssignment as GoalAssignment,
+    type GoalUnit as GoalUnit,
+    type GoalPeriod as GoalPeriod,
+    type GoalProgressRange as GoalProgressRange,
+    type GoalFilterExpression as GoalFilterExpression,
+    type GoalMetricDefinition as GoalMetricDefinition,
+    type GoalOwner as GoalOwner,
+    type GoalData as GoalData,
+    type GoalPeriodProgress as GoalPeriodProgress,
+    type GoalListItem as GoalListItem,
+    type GoalListData as GoalListData,
+    type GoalTargetRow as GoalTargetRow,
+    type GoalDetailData as GoalDetailData,
+    type GoalMonthPoint as GoalMonthPoint,
+    type GoalPersonProgress as GoalPersonProgress,
+    type GoalProgressData as GoalProgressData,
+    type GoalOption as GoalOption,
+    type GoalMeasureOption as GoalMeasureOption,
+    type GoalSourceOption as GoalSourceOption,
+    type GoalTemplate as GoalTemplate,
+    type GoalMetricCatalog as GoalMetricCatalog,
+    type GoalWorkspaceParams as GoalWorkspaceParams,
+    type GoalLanguageParams as GoalLanguageParams,
+    type GoalListParams as GoalListParams,
+    type GoalListMetricsParams as GoalListMetricsParams,
+    type GoalRetrieveParams as GoalRetrieveParams,
+    type GoalCreateParams as GoalCreateParams,
+    type GoalUpdateParams as GoalUpdateParams,
+    type GoalDeleteParams as GoalDeleteParams,
+    type GoalTargetCell as GoalTargetCell,
+    type GoalSetTargetsParams as GoalSetTargetsParams,
+    type GoalRetrieveProgressParams as GoalRetrieveProgressParams,
+  };
+
+  export {
+    Contracts as Contracts,
+    type ContractUsageStatus as ContractUsageStatus,
+    type ContractSortDirection as ContractSortDirection,
+    type ContractFieldType as ContractFieldType,
+    type ContractSignerData as ContractSignerData,
+    type ContractCopyRecipientData as ContractCopyRecipientData,
+    type ContractRecordData as ContractRecordData,
+    type ContractListData as ContractListData,
+    type ContractTemplateSummaryData as ContractTemplateSummaryData,
+    type ContractTemplateListData as ContractTemplateListData,
+    type ContractSignatureFieldData as ContractSignatureFieldData,
+    type ContractTimelineEventData as ContractTimelineEventData,
+    type ContractWorkflowStateData as ContractWorkflowStateData,
+    type ContractCreateData as ContractCreateData,
+    type ContractSaveSignersData as ContractSaveSignersData,
+    type ContractReplaceRecipientsData as ContractReplaceRecipientsData,
+    type ContractSavePlaceFieldsData as ContractSavePlaceFieldsData,
+    type ContractSendRequestData as ContractSendRequestData,
+    type ContractScheduleSendData as ContractScheduleSendData,
+    type ContractVoidData as ContractVoidData,
+    type ContractArchiveData as ContractArchiveData,
+    type ContractWorkspaceParams as ContractWorkspaceParams,
+    type ContractListParams as ContractListParams,
+    type ContractCreateFromTemplateParams as ContractCreateFromTemplateParams,
+    type ContractUpdateMetadataParams as ContractUpdateMetadataParams,
+    type ContractSignerInput as ContractSignerInput,
+    type ContractCopyRecipientInput as ContractCopyRecipientInput,
+    type ContractSaveSignersParams as ContractSaveSignersParams,
+    type ContractReplaceRecipientsParams as ContractReplaceRecipientsParams,
+    type ContractPlaceFieldInput as ContractPlaceFieldInput,
+    type ContractPlaceFieldsParams as ContractPlaceFieldsParams,
+    type ContractSendRequestParams as ContractSendRequestParams,
+    type ContractScheduleSendParams as ContractScheduleSendParams,
+  };
+
+  export {
+    Presentations as Presentations,
+    ProgramPresentations as ProgramPresentations,
+    type PresentationProduct as PresentationProduct,
+    type PresentationPageSize as PresentationPageSize,
+    type PresentationUpdatedVia as PresentationUpdatedVia,
+    type PresentationExportFormat as PresentationExportFormat,
+    type PresentationExportStatus as PresentationExportStatus,
+    type PresentationPreviewWidth as PresentationPreviewWidth,
+    type PresentationOpName as PresentationOpName,
+    type PresentationThemeChoice as PresentationThemeChoice,
+    type PresentationDeck as PresentationDeck,
+    type PresentationOp as PresentationOp,
+    type PresentationWarning as PresentationWarning,
+    type Presentation as Presentation,
+    type PresentationSummary as PresentationSummary,
+    type PresentationList as PresentationList,
+    type PresentationCatalog as PresentationCatalog,
+    type PresentationImage as PresentationImage,
+    type PresentationSlideFit as PresentationSlideFit,
+    type PresentationPreviewSlide as PresentationPreviewSlide,
+    type PresentationPreview as PresentationPreview,
+    type PresentationExport as PresentationExport,
+    type PresentationWorkspaceParams as PresentationWorkspaceParams,
+    type PresentationListParams as PresentationListParams,
+    type PresentationCreateParams as PresentationCreateParams,
+    type PresentationRetrieveParams as PresentationRetrieveParams,
+    type PresentationReplaceParams as PresentationReplaceParams,
+    type PresentationUpdateParams as PresentationUpdateParams,
+    type PresentationUploadImageParams as PresentationUploadImageParams,
+    type PresentationImportImageParams as PresentationImportImageParams,
+    type PresentationPreviewParams as PresentationPreviewParams,
+    type PresentationCreateExportParams as PresentationCreateExportParams,
+    type PresentationExportParams as PresentationExportParams,
   };
 
   export {

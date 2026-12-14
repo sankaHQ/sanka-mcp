@@ -160,6 +160,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/public/approval-requests/{history_id}/withdraw': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Withdraw Approval Request */
+    post: operations['withdraw_approval_request_api_v2_public_approval_requests__history_id__withdraw_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/public/associations': {
     parameters: {
       query?: never;
@@ -227,151 +244,6 @@ export interface paths {
     get: operations['list_public_buy_offers_api_v2_public_buy_offers_get'];
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/connectors/clay/signals': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Ingest Clay Signal */
-    post: operations['ingest_clay_signal_api_v2_lookout_connectors_clay_signals_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/connectors/{provider}/signals': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Ingest Provider Signal */
-    post: operations['ingest_provider_signal_api_v2_lookout_connectors__provider__signals_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/ad-actions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List Provider Actions
-     * @deprecated
-     */
-    get: operations['list_provider_actions_api_v2_lookout_ad_actions_get'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/provider-actions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Provider Actions */
-    get: operations['list_provider_actions_api_v2_lookout_provider_actions_get'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/ad-actions/{action_id}/claim': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Claim Provider Action
-     * @deprecated
-     */
-    post: operations['claim_provider_action_api_v2_lookout_ad_actions__action_id__claim_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/provider-actions/{action_id}/claim': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Claim Provider Action */
-    post: operations['claim_provider_action_api_v2_lookout_provider_actions__action_id__claim_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/ad-actions/{action_id}/complete': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Complete Provider Action
-     * @deprecated
-     */
-    post: operations['complete_provider_action_api_v2_lookout_ad_actions__action_id__complete_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/lookout/provider-actions/{action_id}/complete': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Complete Provider Action */
-    post: operations['complete_provider_action_api_v2_lookout_provider_actions__action_id__complete_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -574,6 +446,151 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/public/code/functions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Public Functions */
+    get: operations['list_public_functions_api_v2_public_code_functions_get'];
+    put?: never;
+    /** Create Public Function */
+    post: operations['create_public_function_api_v2_public_code_functions_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/code/functions/{function_ref}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Public Function */
+    get: operations['get_public_function_api_v2_public_code_functions__function_ref__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Public Function
+     * @description ``sanka code unlock`` lives here.
+     *
+     *     origin="cli" is what makes releasing the git lock possible at all: whoever holds a
+     *     token for the repository that owns the code is the party entitled to hand ownership
+     *     back to the UI.
+     */
+    patch: operations['update_public_function_api_v2_public_code_functions__function_ref__patch'];
+    trace?: never;
+  };
+  '/v2/public/code/functions/{function_ref}/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Public Versions */
+    get: operations['list_public_versions_api_v2_public_code_functions__function_ref__versions_get'];
+    put?: never;
+    /**
+     * Push Public Version
+     * @description ``sanka code push``.
+     *
+     *     origin="cli" so the git source lock does not apply -- pushing from the repo is
+     *     exactly what a git-managed function is for.
+     */
+    post: operations['push_public_version_api_v2_public_code_functions__function_ref__versions_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/code/functions/{function_ref}/versions/{version}/bundle': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download Public Version Bundle
+     * @description ``sanka code pull`` / ``diff``.
+     *
+     *     Returns the archive itself rather than an envelope: the client writes bytes to disk
+     *     and compares digests, and wrapping them in JSON would only add a base64 round trip.
+     */
+    get: operations['download_public_version_bundle_api_v2_public_code_functions__function_ref__versions__version__bundle_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/code/functions/{function_ref}/aliases/{alias}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Public Alias
+     * @description ``sanka code deploy`` / ``sanka code rollback`` -- both move an alias.
+     */
+    put: operations['set_public_alias_api_v2_public_code_functions__function_ref__aliases__alias__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/code/functions/{function_ref}/secrets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Public Secrets */
+    get: operations['list_public_secrets_api_v2_public_code_functions__function_ref__secrets_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/code/functions/{function_ref}/secrets/{name}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Public Secret */
+    put: operations['set_public_secret_api_v2_public_code_functions__function_ref__secrets__name__put'];
+    post?: never;
+    /** Delete Public Secret */
+    delete: operations['delete_public_secret_api_v2_public_code_functions__function_ref__secrets__name__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/public/custom-objects/{custom_object_id}/records': {
     parameters: {
       query?: never;
@@ -696,6 +713,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/public/goals': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Public Goals */
+    get: operations['list_public_goals'];
+    put?: never;
+    /** Create Public Goal */
+    post: operations['create_public_goal'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/goals/metrics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Public Goal Metrics */
+    get: operations['list_public_goal_metrics'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/goals/{goal_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Public Goal */
+    get: operations['get_public_goal'];
+    put?: never;
+    post?: never;
+    /** Delete Public Goal */
+    delete: operations['delete_public_goal'];
+    options?: never;
+    head?: never;
+    /** Update Public Goal */
+    patch: operations['update_public_goal'];
+    trace?: never;
+  };
+  '/v2/public/goals/{goal_id}/targets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Public Goal Targets */
+    put: operations['set_public_goal_targets'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/goals/{goal_id}/progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Public Goal Progress */
+    get: operations['get_public_goal_progress'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/public/deals': {
     parameters: {
       query?: never;
@@ -724,11 +829,29 @@ export interface paths {
     /** List Public Deal Pipelines */
     get: operations['list_public_deal_pipelines_api_v2_public_deals_pipelines_get'];
     put?: never;
-    post?: never;
+    /** Create Public Deal Pipeline */
+    post: operations['create_public_deal_pipeline_api_v2_public_deals_pipelines_post'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/v2/public/deals/pipelines/{pipeline_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Public Deal Pipeline */
+    patch: operations['update_public_deal_pipeline_api_v2_public_deals_pipelines__pipeline_id__patch'];
     trace?: never;
   };
   '/v2/public/deals/{deal_id}': {
@@ -972,11 +1095,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Public Export Jobs Compat */
-    get: operations['list_public_export_jobs_compat_api_v2_public_exports_get'];
+    /** List Public Export Jobs */
+    get: operations['list_public_export_jobs_api_v2_public_exports_get'];
     put?: never;
     /**
-     * Create Public Export Job Compat
+     * Create Public Export Job
      * @description Create an export job.
      *
      *     Integration-destination exports are validated against the runnable
@@ -991,7 +1114,7 @@ export interface paths {
      *     ``INTEGRATION_EXPORT_UNKNOWN_PROVIDER``. Accepted jobs stay queued or
      *     running until provider completion and required post-processing finish.
      */
-    post: operations['create_public_export_job_compat_api_v2_public_exports_post'];
+    post: operations['create_public_export_job_api_v2_public_exports_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1069,6 +1192,440 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/public/presentations/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Public Presentation Catalog
+     * @description Layouts, blocks with JSON Schemas and limits, themes, icons, guidance and features.
+     */
+    get: operations['get_public_presentation_catalog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Public Program Presentations
+     * @description The Sanka program's presentations, most recently updated first (metadata only, no decks).
+     */
+    get: operations['list_public_program_presentations'];
+    put?: never;
+    /**
+     * Create Public Program Presentation
+     * @description Create a presentation from deck JSON, Markdown, a Markdown Doc, or just a title.
+     */
+    post: operations['create_public_program_presentation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Public Program Presentation
+     * @description The deck with its slide and block IDs, its revision and a read-only outline.
+     */
+    get: operations['get_public_program_presentation'];
+    /**
+     * Replace Public Program Presentation
+     * @description Replace the whole deck at `expectedRevision` (409 PRESENTATION_REVISION_CONFLICT).
+     */
+    put: operations['replace_public_program_presentation'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Public Program Presentation
+     * @description Apply edit operations at `expectedRevision`, all or nothing.
+     */
+    patch: operations['update_public_program_presentation'];
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload Public Program Presentation Image
+     * @description Upload an image to the presentation; reference its `assetId` in the deck.
+     */
+    post: operations['upload_public_program_presentation_image'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/images/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Public Program Presentation Image
+     * @description Fetch a public https:// image into the presentation (metadata stripped).
+     */
+    post: operations['import_public_program_presentation_image'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/images/diagram': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Public Program Presentation Diagram Image
+     * @description Store a Sanka diagram's latest image as an image of the presentation, for an image block
+     *     or accent. It stays as it is when the diagram changes; a `sankaDiagram` block follows it.
+     */
+    post: operations['import_public_program_presentation_diagram_image'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/previews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Preview Public Program Presentation
+     * @description Slide images (base64) with each slide's fit; overflow means the content did not fit.
+     */
+    post: operations['preview_public_program_presentation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/exports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Public Program Presentation Export
+     * @description Start a PowerPoint or PDF export of the current revision; poll it until completed.
+     */
+    post: operations['create_public_program_presentation_export'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/exports/{export_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Public Program Presentation Export */
+    get: operations['get_public_program_presentation_export'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/exports/{export_id}/download': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download Public Program Presentation Export
+     * @description The exported `.pptx` or `.pdf` file, while it has not expired (7 days).
+     */
+    get: operations['download_public_program_presentation_export'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/ferry/programs/{program_id}/presentations/{presentation_id}/exports/{export_id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Public Program Presentation Export */
+    post: operations['cancel_public_program_presentation_export'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Public Flow Presentations
+     * @description Sanka presentations, most recently updated first (metadata only, no decks).
+     */
+    get: operations['list_public_presentations'];
+    put?: never;
+    /**
+     * Create Public Flow Presentation
+     * @description Create a presentation from deck JSON, Markdown, a Markdown Doc, or just a title.
+     */
+    post: operations['create_public_presentation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Public Flow Presentation
+     * @description The deck with its slide and block IDs, its revision and a read-only outline.
+     */
+    get: operations['get_public_presentation'];
+    /**
+     * Replace Public Flow Presentation
+     * @description Replace the whole deck at `expectedRevision` (409 PRESENTATION_REVISION_CONFLICT).
+     */
+    put: operations['replace_public_presentation'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Public Flow Presentation
+     * @description Apply edit operations at `expectedRevision`, all or nothing.
+     */
+    patch: operations['update_public_presentation'];
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload Public Flow Presentation Image
+     * @description Upload an image to the presentation; reference its `assetId` in the deck.
+     */
+    post: operations['upload_public_presentation_image'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/images/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Public Flow Presentation Image
+     * @description Fetch a public https:// image into the presentation (metadata stripped).
+     */
+    post: operations['import_public_presentation_image'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/images/diagram': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Public Flow Presentation Diagram Image
+     * @description Store a Sanka diagram's latest image as an image of the presentation, for an image block
+     *     or accent. It stays as it is when the diagram changes; a `sankaDiagram` block follows it.
+     */
+    post: operations['import_public_presentation_diagram_image'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/previews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Preview Public Flow Presentation
+     * @description Slide images (base64) with each slide's fit; overflow means the content did not fit.
+     */
+    post: operations['preview_public_presentation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/exports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Public Flow Presentation Export
+     * @description Start a PowerPoint or PDF export of the current revision; poll it until completed.
+     */
+    post: operations['create_public_presentation_export'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/exports/{export_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Public Flow Presentation Export */
+    get: operations['get_public_presentation_export'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/exports/{export_id}/download': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download Public Flow Presentation Export
+     * @description The exported `.pptx` or `.pdf` file, while it has not expired (7 days).
+     */
+    get: operations['download_public_presentation_export'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/documents/presentations/{presentation_id}/exports/{export_id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Public Flow Presentation Export */
+    post: operations['cancel_public_presentation_export'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/public/ferry/programs': {
     parameters: {
       query?: never;
@@ -1076,7 +1633,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Public Ferry Programs */
+    /** List Public Sanka Programs */
     get: operations['list_public_ferry_programs_api_v2_public_ferry_programs_get'];
     put?: never;
     post?: never;
@@ -1093,7 +1650,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Public Ferry Program */
+    /** Get Public Sanka Program */
     get: operations['get_public_ferry_program_api_v2_public_ferry_programs__program_id__get'];
     put?: never;
     post?: never;
@@ -1110,10 +1667,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Public Ferry Program Meetings */
+    /** List Public Sanka Program Meetings */
     get: operations['list_public_ferry_program_meetings_api_v2_public_ferry_programs__program_id__meetings_get'];
     put?: never;
-    /** Create Public Ferry Program Meeting */
+    /** Create Public Sanka Program Meeting */
     post: operations['create_public_ferry_program_meeting_api_v2_public_ferry_programs__program_id__meetings_post'];
     delete?: never;
     options?: never;
@@ -1134,7 +1691,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Update Public Ferry Program Meeting */
+    /** Update Public Sanka Program Meeting */
     patch: operations['update_public_ferry_program_meeting_api_v2_public_ferry_programs__program_id__meetings__meeting_id__patch'];
     trace?: never;
   };
@@ -1147,7 +1704,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create Public Ferry Program Todo */
+    /** Create Public Sanka Program Todo */
     post: operations['create_public_ferry_program_todo_api_v2_public_ferry_programs__program_id__todos_post'];
     delete?: never;
     options?: never;
@@ -1164,7 +1721,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Batch Upsert Public Ferry Program Todos */
+    /** Batch Upsert Public Sanka Program Todos */
     post: operations['batch_upsert_public_ferry_program_todos_api_v2_public_ferry_programs__program_id__todos_batch_upsert_post'];
     delete?: never;
     options?: never;
@@ -1182,11 +1739,11 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Delete Public Ferry Program Todo */
+    /** Delete Public Sanka Program Todo */
     delete: operations['delete_public_ferry_program_todo_api_v2_public_ferry_programs__program_id__todos__todo_id__delete'];
     options?: never;
     head?: never;
-    /** Update Public Ferry Program Todo */
+    /** Update Public Sanka Program Todo */
     patch: operations['update_public_ferry_program_todo_api_v2_public_ferry_programs__program_id__todos__todo_id__patch'];
     trace?: never;
   };
@@ -1635,11 +2192,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Public Import Jobs Compat */
-    get: operations['list_public_import_jobs_compat_api_v2_public_imports_get'];
+    /** List Public Import Jobs */
+    get: operations['list_public_import_jobs_api_v2_public_imports_get'];
     put?: never;
-    /** Create Public Import Job Compat */
-    post: operations['create_public_import_job_compat_api_v2_public_imports_post'];
+    /** Create Public Import Job */
+    post: operations['create_public_import_job_api_v2_public_imports_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1653,8 +2210,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Public Import Job Compat */
-    get: operations['get_public_import_job_compat_api_v2_public_imports__job_id__get'];
+    /** Get Public Import Job */
+    get: operations['get_public_import_job_api_v2_public_imports__job_id__get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1672,8 +2229,8 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Cancel Public Import Job Compat */
-    post: operations['cancel_public_import_job_compat_api_v2_public_imports__job_id__cancel_post'];
+    /** Cancel Public Import Job */
+    post: operations['cancel_public_import_job_api_v2_public_imports__job_id__cancel_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2360,7 +2917,14 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Public Purchase Orders */
+    /**
+     * List Public Purchase Orders
+     * @description Lists purchase orders using canonical object-record hydration. For backward compatibility,
+     *     `properties.standard:supplier_label` and `properties.supplier_label` are returned as the
+     *     legacy single object reference built from the first associated supplier, or `null` when no
+     *     supplier is associated. `properties.standard:supplier_id` remains the complete Associations
+     *     V2 summary and should be used when all associated suppliers are required.
+     */
     get: operations['list_public_purchase_orders_api_v2_public_purchase_orders_get'];
     put?: never;
     /** Create Public Purchase Order */
@@ -2506,6 +3070,216 @@ export interface paths {
     get: operations['download_public_slip_pdf_api_v2_public_slips__revenue_id__pdf_get'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/job-postings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Records */
+    get: operations['list_public_job_postings'];
+    put?: never;
+    /** Create Record */
+    post: operations['create_public_job_posting'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/job-postings/{record_ref}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Record */
+    get: operations['get_public_job_posting'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Record */
+    patch: operations['update_public_job_posting'];
+    trace?: never;
+  };
+  '/v2/public/job-postings/{record_ref}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive Record */
+    post: operations['archive_public_job_posting'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/job-postings/{record_ref}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Activate Record */
+    post: operations['activate_public_job_posting'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/applicants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Records */
+    get: operations['list_public_applicants'];
+    put?: never;
+    /** Create Record */
+    post: operations['create_public_applicant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/applicants/{record_ref}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Record */
+    get: operations['get_public_applicant'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Record */
+    patch: operations['update_public_applicant'];
+    trace?: never;
+  };
+  '/v2/public/applicants/{record_ref}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive Record */
+    post: operations['archive_public_applicant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/applicants/{record_ref}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Activate Record */
+    post: operations['activate_public_applicant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/interviews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Records */
+    get: operations['list_public_interviews'];
+    put?: never;
+    /** Create Record */
+    post: operations['create_public_interview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/interviews/{record_ref}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Record */
+    get: operations['get_public_interview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Record */
+    patch: operations['update_public_interview'];
+    trace?: never;
+  };
+  '/v2/public/interviews/{record_ref}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive Record */
+    post: operations['archive_public_interview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/interviews/{record_ref}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Activate Record */
+    post: operations['activate_public_interview'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2958,6 +3732,99 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/public/workflows/templates/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Plan Public Workflow Template
+     * @description Review a template without writing a workflow definition.
+     *
+     *     The request UUID binds immutable input and one plan digest. Reusing that UUID
+     *     with changed input conflicts. Existing workflows require their current full
+     *     definition digest. Only advertised shared templates can be planned.
+     */
+    post: operations['plan_public_workflow_template_api_v2_public_workflows_templates_plan_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workflows/templates/use': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Use Public Workflow Template
+     * @description Construct the exact approved plan as one inactive native workflow.
+     *
+     *     Retry the same UUID and digest after a lost response. The receipt retains the
+     *     original committed definition digest even if a later native edit changed it.
+     */
+    post: operations['use_public_workflow_template_api_v2_public_workflows_templates_use_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workflows/{workflow_id}/flow': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Public Workflow Flow
+     * @description Read managed settings and the current native definition digest.
+     *
+     *     Current values and the last template baseline are separate. Only implemented
+     *     operations are advertised; this response does not prove workflow execution.
+     */
+    get: operations['get_public_workflow_flow_api_v2_public_workflows__workflow_id__flow_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workflows/{workflow_id}/flow/construct': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Construct Public Workflow Flow
+     * @description Apply an approved update while preserving native workflow and node IDs.
+     *
+     *     Stale definitions, conflicting independent edits and unsupported active
+     *     updates are rejected. Retry the original plan and attempt after uncertainty.
+     */
+    post: operations['construct_public_workflow_flow_api_v2_public_workflows__workflow_id__flow_construct_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/public/workflows': {
     parameters: {
       query?: never;
@@ -3006,6 +3873,91 @@ export interface paths {
     put?: never;
     /** Run Public Workflow */
     post: operations['run_public_workflow_api_v2_public_workflows__workflow_id__run_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workforce-planning/organization': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Public Workforce Organization */
+    get: operations['get_public_workforce_organization'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workforce-planning/positions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create Public Workforce Position */
+    post: operations['create_public_workforce_position'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workforce-planning/positions/{position_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Public Workforce Position */
+    patch: operations['update_public_workforce_position'];
+    trace?: never;
+  };
+  '/v2/public/workforce-planning/positions/{position_id}/job': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Public Workforce Position Job */
+    put: operations['set_public_workforce_position_job'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/workforce-planning/positions/{position_id}/occupant': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set Public Workforce Position Occupant */
+    put: operations['set_public_workforce_position_occupant'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3125,6 +4077,40 @@ export interface paths {
     put?: never;
     /** Preview Public Moneyforward Invoice Export */
     post: operations['preview_public_moneyforward_invoice_export_api_v2_public_invoices_exports_moneyforward_preview_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/invoices/exports/quickbooks-online/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview Public Quickbooks Invoice Export */
+    post: operations['preview_public_quickbooks_invoice_export_api_v2_public_invoices_exports_quickbooks_online_preview_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/bills/exports/quickbooks-online/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview Public Quickbooks Bill Export */
+    post: operations['preview_public_quickbooks_bill_export_api_v2_public_bills_exports_quickbooks_online_preview_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3259,7 +4245,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start Public Freee Invoice Export */
+    /**
+     * Start Public Freee Invoice Export
+     * @description Queue a durable freee Invoice export and return its transfer-history run.
+     */
     post: operations['start_public_freee_invoice_export_api_v2_public_invoices_exports_freee_post'];
     delete?: never;
     options?: never;
@@ -3278,6 +4267,40 @@ export interface paths {
     put?: never;
     /** Start Public Moneyforward Invoice Export */
     post: operations['start_public_moneyforward_invoice_export_api_v2_public_invoices_exports_moneyforward_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/invoices/exports/quickbooks-online': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Public Quickbooks Invoice Export */
+    post: operations['start_public_quickbooks_invoice_export_api_v2_public_invoices_exports_quickbooks_online_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/public/bills/exports/quickbooks-online': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Public Quickbooks Bill Export */
+    post: operations['start_public_quickbooks_bill_export_api_v2_public_bills_exports_quickbooks_online_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3352,305 +4375,16 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/v2/public/job-postings': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Records */
-    get: operations['list_public_job_postings'];
-    put?: never;
-    /** Create Record */
-    post: operations['create_public_job_posting'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/job-postings/{record_ref}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Record */
-    get: operations['get_public_job_posting'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Record */
-    patch: operations['update_public_job_posting'];
-    trace?: never;
-  };
-  '/v2/public/job-postings/{record_ref}/archive': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Archive Record */
-    post: operations['archive_public_job_posting'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/job-postings/{record_ref}/activate': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Activate Record */
-    post: operations['activate_public_job_posting'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/applicants': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Records */
-    get: operations['list_public_applicants'];
-    put?: never;
-    /** Create Record */
-    post: operations['create_public_applicant'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/applicants/{record_ref}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Record */
-    get: operations['get_public_applicant'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Record */
-    patch: operations['update_public_applicant'];
-    trace?: never;
-  };
-  '/v2/public/applicants/{record_ref}/archive': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Archive Record */
-    post: operations['archive_public_applicant'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/applicants/{record_ref}/activate': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Activate Record */
-    post: operations['activate_public_applicant'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/interviews': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Records */
-    get: operations['list_public_interviews'];
-    put?: never;
-    /** Create Record */
-    post: operations['create_public_interview'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/interviews/{record_ref}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Record */
-    get: operations['get_public_interview'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Record */
-    patch: operations['update_public_interview'];
-    trace?: never;
-  };
-  '/v2/public/interviews/{record_ref}/archive': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Archive Record */
-    post: operations['archive_public_interview'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/interviews/{record_ref}/activate': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Activate Record */
-    post: operations['activate_public_interview'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/workforce-planning/organization': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Public Workforce Organization */
-    get: operations['get_public_workforce_organization'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/workforce-planning/positions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Create Public Workforce Position */
-    post: operations['create_public_workforce_position'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/workforce-planning/positions/{position_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update Public Workforce Position */
-    patch: operations['update_public_workforce_position'];
-    trace?: never;
-  };
-  '/v2/public/workforce-planning/positions/{position_id}/job': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Set Public Workforce Position Job */
-    put: operations['set_public_workforce_position_job'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/public/workforce-planning/positions/{position_id}/occupant': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Set Public Workforce Position Occupant */
-    put: operations['set_public_workforce_position_occupant'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    ActivatePublicApplicant200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     ActivatePublicCustomObjectRecordApiV2PublicCustomObjectsCustomObjectIdRecordsRecordIdActivatePost200Envelope: {
       /** @constant */
       success: true;
@@ -3658,6 +4392,18 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ActivatePublicInterview200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ActivatePublicJobPosting200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     ActivatePublicJournalApiV2PublicJournalsJournalIdActivatePost200Envelope: {
@@ -3751,6 +4497,12 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    ArchivePublicApplicant200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     ArchivePublicCustomObjectRecordApiV2PublicCustomObjectsCustomObjectIdRecordsRecordIdArchivePost200Envelope: {
       /** @constant */
       success: true;
@@ -3767,6 +4519,18 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ArchivePublicInterview200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ArchivePublicJobPosting200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     ArchivePublicJournalApiV2PublicJournalsJournalIdArchivePost200Envelope: {
@@ -3818,6 +4582,26 @@ export interface components {
     Body_upload_public_order_file_api_v2_public_orders_files_post: {
       /** File */
       file: string;
+    };
+    /** Body_upload_public_presentation_image */
+    Body_upload_public_presentation_image: {
+      /**
+       * File
+       * @description A PNG, JPEG or WebP image up to 10 MiB.
+       */
+      file: string;
+      /** Alt */
+      alt?: string | null;
+    };
+    /** Body_upload_public_program_presentation_image */
+    Body_upload_public_program_presentation_image: {
+      /**
+       * File
+       * @description A PNG, JPEG or WebP image up to 10 MiB.
+       */
+      file: string;
+      /** Alt */
+      alt?: string | null;
     };
     /** Body_upload_public_purchase_order_file_api_v2_public_purchase_orders_files_post */
     Body_upload_public_purchase_order_file_api_v2_public_purchase_orders_files_post: {
@@ -3884,25 +4668,25 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
-    CancelPublicImportJobCompatApiV2PublicImportsJobIdCancelPost200Envelope: {
+    CancelPublicImportJobApiV2PublicImportsJobIdCancelPost200Envelope: {
       /** @constant */
       success: true;
-      /** Response Cancel Public Import Job Compat Api V2 Public Imports  Job Id  Cancel Post */
+      /** Response Cancel Public Import Job Api V2 Public Imports  Job Id  Cancel Post */
       data: {
         [key: string]: unknown;
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
-    ClaimProviderActionApiV2LookoutAdActionsActionIdClaimPost200Envelope: {
+    CancelPublicPresentationExport200Envelope: {
       /** @constant */
       success: true;
-      data: components['schemas']['LookoutProviderActionData'];
+      data: components['schemas']['PresentationExportData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
-    ClaimProviderActionApiV2LookoutProviderActionsActionIdClaimPost200Envelope: {
+    CancelPublicProgramPresentationExport200Envelope: {
       /** @constant */
       success: true;
-      data: components['schemas']['LookoutProviderActionData'];
+      data: components['schemas']['PresentationExportData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     /** CompanyMutationRequest */
@@ -3915,6 +4699,8 @@ export interface components {
       properties?: {
         [key: string]: unknown;
       };
+      /** Associations */
+      associations?: components['schemas']['ObjectRecordAssociationMutation'][] | null;
       /**
        * Target
        * @default sanka
@@ -3928,6 +4714,14 @@ export interface components {
       external_object_type?: string | null;
       /** External Id */
       external_id?: string | null;
+      /** Contact Id */
+      contact_id?: string | null;
+      /** Contact External Id */
+      contact_external_id?: string | null;
+      /** Company Id */
+      company_id?: string | null;
+      /** Company External Id */
+      company_external_id?: string | null;
       /** Operation */
       operation?: string | null;
       /**
@@ -3982,16 +4776,10 @@ export interface components {
       /** Discount Price */
       discount_price?: number | null;
     };
-    CompleteProviderActionApiV2LookoutAdActionsActionIdCompletePost200Envelope: {
+    ConstructPublicWorkflowFlowApiV2PublicWorkflowsWorkflowIdFlowConstructPost200Envelope: {
       /** @constant */
       success: true;
-      data: components['schemas']['LookoutProviderActionData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    CompleteProviderActionApiV2LookoutProviderActionsActionIdCompletePost200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['LookoutProviderActionData'];
+      data: components['schemas']['PublicFlowConstructData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     CreateApprovalRequestApiV2PublicApprovalRequestsPost200Envelope: {
@@ -4010,6 +4798,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicApplicant200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     CreatePublicAssociationApiV2PublicAssociationsPost200Envelope: {
@@ -4081,6 +4875,12 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    CreatePublicDealPipelineApiV2PublicDealsPipelinesPost201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['DealPipelineData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     CreatePublicDeveloperPropertyApiV2PublicPropertiesObjectNamePost200Envelope: {
       /** @constant */
       success: true;
@@ -4126,10 +4926,10 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
-    CreatePublicExportJobCompatApiV2PublicExportsPost200Envelope: {
+    CreatePublicExportJobApiV2PublicExportsPost200Envelope: {
       /** @constant */
       success: true;
-      /** Response Create Public Export Job Compat Api V2 Public Exports Post */
+      /** Response Create Public Export Job Api V2 Public Exports Post */
       data: {
         [key: string]: unknown;
       };
@@ -4162,10 +4962,22 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
-    CreatePublicImportJobCompatApiV2PublicImportsPost200Envelope: {
+    CreatePublicFunctionApiV2PublicCodeFunctionsPost201Envelope: {
       /** @constant */
       success: true;
-      /** Response Create Public Import Job Compat Api V2 Public Imports Post */
+      data: components['schemas']['CustomCodeFunctionData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicGoal201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicImportJobApiV2PublicImportsPost200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Create Public Import Job Api V2 Public Imports Post */
       data: {
         [key: string]: unknown;
       };
@@ -4187,6 +4999,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicInterview200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     CreatePublicInventoryApiV2PublicInventoriesPost200Envelope: {
@@ -4223,6 +5041,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicJobPosting200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     CreatePublicJournalApiV2PublicJournalsPost200Envelope: {
@@ -4277,6 +5101,30 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicPresentation201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicPresentationExport202Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationExportData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicProgramPresentation201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicProgramPresentationExport202Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationExportData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     CreatePublicProjectApiV2PublicProjectsPost200Envelope: {
@@ -4356,6 +5204,118 @@ export interface components {
         [key: string]: unknown;
       };
       meta: components['schemas']['EnvelopeMeta'];
+    };
+    CreatePublicWorkforcePosition200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['WorkforcePositionData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    /** CustomCodeAliasUpdateRequest */
+    CustomCodeAliasUpdateRequest: {
+      /** Version */
+      version: number;
+    };
+    /** CustomCodeFunctionCreateRequest */
+    CustomCodeFunctionCreateRequest: {
+      /** Slug */
+      slug: string;
+      /** Name */
+      name: string;
+      /**
+       * Runtime
+       * @enum {string}
+       */
+      runtime: 'node22' | 'python312';
+      /** Description */
+      description?: string | null;
+      /**
+       * Source Mode
+       * @default ui
+       * @enum {string}
+       */
+      source_mode: 'ui' | 'git';
+    };
+    /** CustomCodeFunctionUpdateRequest */
+    CustomCodeFunctionUpdateRequest: {
+      /** Name */
+      name?: string | null;
+      /** Description */
+      description?: string | null;
+      /** Status */
+      status?: ('active' | 'disabled' | 'archived') | null;
+      /** Source Mode */
+      source_mode?: ('ui' | 'git') | null;
+    };
+    /** CustomCodeSecretSetRequest */
+    CustomCodeSecretSetRequest: {
+      /** Name */
+      name: string;
+      /** Value */
+      value: string;
+    };
+    /**
+     * CustomCodeVersionCreateRequest
+     * @description Push payload.
+     *
+     *     ``bundle_base64`` keeps the public surface JSON-only so the CLI, a GitHub Action and
+     *     curl all use one shape. The 10 MB compressed ceiling makes base64's 33% overhead
+     *     affordable.
+     */
+    CustomCodeVersionCreateRequest: {
+      /** Bundle Base64 */
+      bundle_base64: string;
+      /** Content Sha256 */
+      content_sha256?: string | null;
+      /** Change Summary */
+      change_summary?: string | null;
+      /** Git Commit Sha */
+      git_commit_sha?: string | null;
+      /** Git Ref */
+      git_ref?: string | null;
+      /** Git Repo Url */
+      git_repo_url?: string | null;
+      /**
+       * Activate
+       * @default false
+       */
+      activate: boolean;
+    };
+    /** DealPipelineCreateRequest */
+    DealPipelineCreateRequest: {
+      /** Name */
+      name: string;
+      /**
+       * Is Default
+       * @description Make this the workspace's default Deal pipeline.
+       * @default false
+       */
+      is_default: boolean;
+      /**
+       * Stages
+       * @description Ordered stages. When empty the standard default stages are created.
+       */
+      stages?: components['schemas']['DealPipelineStageCreate'][];
+    };
+    /** DealPipelineUpdateRequest */
+    DealPipelineUpdateRequest: {
+      /** Name */
+      name?: string | null;
+      /**
+       * Is Default
+       * @description Set true to make this the workspace's default Deal pipeline.
+       */
+      is_default?: boolean | null;
+      /**
+       * Stages
+       * @description Complete ordered stage list. Every existing stage must appear here by id or in removed_stages. Omit it to keep the current stages and order.
+       */
+      stages?: components['schemas']['DealPipelineStageUpdate'][] | null;
+      /**
+       * Removed Stages
+       * @description Stages to delete. A stage is only deleted when listed here.
+       */
+      removed_stages?: components['schemas']['DealPipelineStageRemoval'][];
     };
     DeletePublicAbsenceApiV2PublicAbsencesAbsenceIdDelete200Envelope: {
       /** @constant */
@@ -4501,6 +5461,12 @@ export interface components {
       data: components['schemas']['FerryProgramData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
+    DeletePublicGoal200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     DeletePublicIncentivePlanApiV2PublicIncentivesPlansPlanIdDelete200Envelope: {
       /** @constant */
       success: true;
@@ -4622,6 +5588,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    DeletePublicSecretApiV2PublicCodeFunctionsFunctionRefSecretsNameDelete200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeSecretDeleteData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     DeletePublicSlipApiV2PublicSlipsRevenueIdDelete200Envelope: {
@@ -4904,6 +5876,10 @@ export interface components {
       meetingAt?: string | null;
       /** Contentmarkdown */
       contentMarkdown?: string | null;
+      /** Pinned */
+      pinned?: boolean | null;
+      /** Archivedat */
+      archivedAt?: string | null;
     };
     /** FerryProgramTodoBatchUpsertRequest */
     FerryProgramTodoBatchUpsertRequest: {
@@ -4959,6 +5935,12 @@ export interface components {
       parentTodoId?: string | null;
       /** Sortorder */
       sortOrder?: number | null;
+      /** Archivedat */
+      archivedAt?: string | null;
+      /** Assigneeuserids */
+      assigneeUserIds?: string[];
+      /** Assigneegroupids */
+      assigneeGroupIds?: string[];
     };
     /** FerryProgramTodoUpdateRequest */
     FerryProgramTodoUpdateRequest: {
@@ -4992,8 +5974,20 @@ export interface components {
       parentTodoId?: string | null;
       /** Sortorder */
       sortOrder?: number | null;
+      /** Archivedat */
+      archivedAt?: string | null;
+      /** Assigneeuserids */
+      assigneeUserIds?: string[] | null;
+      /** Assigneegroupids */
+      assigneeGroupIds?: string[] | null;
     };
     GetPublicAbsenceApiV2PublicAbsencesAbsenceIdGet200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicApplicant200Envelope: {
       /** @constant */
       success: true;
       data: components['schemas']['ObjectRecordData'];
@@ -5158,10 +6152,28 @@ export interface components {
       data: components['schemas']['FerryProgramData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
-    GetPublicImportJobCompatApiV2PublicImportsJobIdGet200Envelope: {
+    GetPublicFunctionApiV2PublicCodeFunctionsFunctionRefGet200Envelope: {
       /** @constant */
       success: true;
-      /** Response Get Public Import Job Compat Api V2 Public Imports  Job Id  Get */
+      data: components['schemas']['CustomCodeFunctionDetailData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicGoal200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalDetailData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicGoalProgress200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalProgressData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicImportJobApiV2PublicImportsJobIdGet200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Get Public Import Job Api V2 Public Imports  Job Id  Get */
       data: {
         [key: string]: unknown;
       };
@@ -5174,6 +6186,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicInterview200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     GetPublicInventoryApiV2PublicInventoriesInventoryIdGet200Envelope: {
@@ -5195,6 +6213,12 @@ export interface components {
       meta: components['schemas']['EnvelopeMeta'];
     };
     GetPublicItemApiV2PublicItemsItemIdGet200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicJobPosting200Envelope: {
       /** @constant */
       success: true;
       data: components['schemas']['ObjectRecordData'];
@@ -5246,6 +6270,42 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicPresentationCatalog200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationCatalogData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicPresentationExport200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationExportData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicProgramPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicProgramPresentationExport200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationExportData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ImportPublicPresentationDiagramImage201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationImageData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     GetPublicProjectApiV2PublicProjectsProjectIdGet200Envelope: {
@@ -5326,6 +6386,12 @@ export interface components {
       data: components['schemas']['WorkflowDetailData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
+    GetPublicWorkflowFlowApiV2PublicWorkflowsWorkflowIdFlowGet200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PublicFlowStateData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     GetPublicWorkflowRunApiV2PublicWorkflowRunsRunIdGet200Envelope: {
       /** @constant */
       success: true;
@@ -5343,6 +6409,60 @@ export interface components {
         [key: string]: unknown;
       };
       meta: components['schemas']['EnvelopeMeta'];
+    };
+    GetPublicWorkforceOrganization200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['WorkforceOrganizationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    /** GoalCreateRequest */
+    GoalCreateRequest: {
+      /** Name */
+      name: string;
+      /**
+       * Metric
+       * @enum {string}
+       */
+      metric: 'deals_created' | 'invoice_revenue' | 'custom';
+      /**
+       * Amount
+       * @default before_tax
+       * @enum {string}
+       */
+      amount: 'before_tax' | 'including_tax';
+      /** Currency */
+      currency?: string | null;
+      definition?: components['schemas']['GoalMetricDefinition'] | null;
+      /**
+       * Assignment
+       * @default company
+       * @enum {string}
+       */
+      assignment: 'company' | 'people' | 'company_and_people';
+      /** Assignee Ids */
+      assignee_ids?: number[];
+    };
+    /** GoalTargetsSaveRequest */
+    GoalTargetsSaveRequest: {
+      /** Expected Version */
+      expected_version: number;
+      /** Cells */
+      cells: components['schemas']['GoalTargetCell'][];
+    };
+    /** GoalUpdateRequest */
+    GoalUpdateRequest: {
+      /** Expected Version */
+      expected_version: number;
+      /** Name */
+      name?: string | null;
+      /** Amount */
+      amount?: ('before_tax' | 'including_tax') | null;
+      definition?: components['schemas']['GoalMetricDefinition'] | null;
+      /** Assignment */
+      assignment?: ('company' | 'people' | 'company_and_people') | null;
+      /** Assignee Ids */
+      assignee_ids?: number[] | null;
     };
     /** ImportJobCreateRequest */
     ImportJobCreateRequest: {
@@ -5366,7 +6486,10 @@ export interface components {
       provider?: string | null;
       /** Channel Id */
       channel_id?: string | null;
-      /** Mapping Template Id */
+      /**
+       * Mapping Template Id
+       * @description Saved integration mapping template UUID. Integration import form submissions resolve the active Default template for the exact mapping scope when omitted.
+       */
       mapping_template_id?: string | null;
       /** Mapping Template Revision */
       mapping_template_revision?: number | null;
@@ -5393,7 +6516,10 @@ export interface components {
        * @default auto
        */
       mapping_mode: string;
-      /** Key Field */
+      /**
+       * Key Field
+       * @description For Item update and create-and-update CSV imports, use id, item_id, product_id, name, or a workspace-unique Item text custom field in the form custom_field|<field UUID>. The selected key must also be mapped to a CSV column.
+       */
       key_field?: string | null;
       /** Relation Key Map */
       relation_key_map?: {
@@ -5414,6 +6540,24 @@ export interface components {
       action_tracker_id?: string | null;
       /** Workflow Language */
       workflow_language?: string | null;
+    };
+    ImportPublicPresentationImage201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationImageData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ImportPublicProgramPresentationDiagramImage201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationImageData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ImportPublicProgramPresentationImage201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationImageData'];
+      meta: components['schemas']['EnvelopeMeta'];
     };
     /** IncentiveAllocationsReplaceRequest */
     IncentiveAllocationsReplaceRequest: {
@@ -5566,18 +6710,6 @@ export interface components {
       /** Sort Direction */
       sort_direction?: ('asc' | 'desc') | null;
     };
-    IngestClaySignalApiV2LookoutConnectorsClaySignalsPost200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['LookoutSignalData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    IngestProviderSignalApiV2LookoutConnectorsProviderSignalsPost200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['LookoutSignalData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
     /** JournalCreateRequest */
     JournalCreateRequest: {
       /** Data */
@@ -5626,17 +6758,17 @@ export interface components {
        */
       limit: number;
     };
-    ListProviderActionsApiV2LookoutAdActionsGet200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['LookoutProviderActionListData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ListProviderActionsApiV2LookoutProviderActionsGet200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['LookoutProviderActionListData'];
-      meta: components['schemas']['EnvelopeMeta'];
+    LegacyPublicCounterpartyReference: {
+      id: string;
+      record_id: string;
+      object_type: string;
+      custom_object_id: string | null;
+      label: string;
+      display: string;
+      render: {
+        /** @constant */
+        kind: 'object_reference';
+      };
     };
     ListPublicAbsencesApiV2PublicAbsencesGet200Envelope: {
       /** @constant */
@@ -5648,6 +6780,12 @@ export interface components {
       /** @constant */
       success: true;
       data: components['schemas']['ActivityLogListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicApplicants200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordListData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     ListPublicApprovalRulesApiV2PublicApprovalRulesGet200Envelope: {
@@ -5779,10 +6917,10 @@ export interface components {
       data: components['schemas']['ObjectRecordListData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
-    ListPublicExportJobsCompatApiV2PublicExportsGet200Envelope: {
+    ListPublicExportJobsApiV2PublicExportsGet200Envelope: {
       /** @constant */
       success: true;
-      /** Response List Public Export Jobs Compat Api V2 Public Exports Get */
+      /** Response List Public Export Jobs Api V2 Public Exports Get */
       data: {
         [key: string]: unknown;
       };
@@ -5806,10 +6944,28 @@ export interface components {
       data: components['schemas']['FerryProgramListData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
-    ListPublicImportJobsCompatApiV2PublicImportsGet200Envelope: {
+    ListPublicFunctionsApiV2PublicCodeFunctionsGet200Envelope: {
       /** @constant */
       success: true;
-      /** Response List Public Import Jobs Compat Api V2 Public Imports Get */
+      data: components['schemas']['CustomCodeFunctionListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicGoalMetrics200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalMetricCatalog'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicGoals200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicImportJobsApiV2PublicImportsGet200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response List Public Import Jobs Api V2 Public Imports Get */
       data: {
         [key: string]: unknown;
       };
@@ -5860,6 +7016,12 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    ListPublicInterviews200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     ListPublicInventoriesApiV2PublicInventoriesGet200Envelope: {
       /** @constant */
       success: true;
@@ -5885,6 +7047,12 @@ export interface components {
       meta: components['schemas']['EnvelopeMeta'];
     };
     ListPublicItemsApiV2PublicItemsGet200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicJobPostings200Envelope: {
       /** @constant */
       success: true;
       data: components['schemas']['ObjectRecordListData'];
@@ -5980,6 +7148,18 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    ListPublicPresentations200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicProgramPresentations200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     ListPublicProjectsApiV2PublicProjectsGet200Envelope: {
       /** @constant */
       success: true;
@@ -6005,6 +7185,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ListPublicSecretsApiV2PublicCodeFunctionsFunctionRefSecretsGet200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeSecretListData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     ListPublicSlipsApiV2PublicSlipsGet200Envelope: {
@@ -6046,6 +7232,12 @@ export interface components {
       data: components['schemas']['ObjectRecordListData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
+    ListPublicVersionsApiV2PublicCodeFunctionsFunctionRefVersionsGet200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeVersionListData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     ListPublicViewsApiV2PublicViewsGet200Envelope: {
       /** @constant */
       success: true;
@@ -6069,59 +7261,6 @@ export interface components {
       success: true;
       data: components['schemas']['WorkflowListData'];
       meta: components['schemas']['EnvelopeMeta'];
-    };
-    /** LookoutProviderActionCompleteRequest */
-    LookoutProviderActionCompleteRequest: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'succeeded' | 'failed';
-      /** Provider Response */
-      provider_response?: {
-        [key: string]: unknown;
-      };
-      /** Error */
-      error?: string | null;
-    };
-    /** LookoutSignalRequest */
-    LookoutSignalRequest: {
-      /**
-       * Provider
-       * @default lookout
-       */
-      provider: string;
-      /** Signal Type */
-      signal_type: string;
-      /** Dedupe Key */
-      dedupe_key: string;
-      /**
-       * Occurred At
-       * Format: date-time
-       */
-      occurred_at?: string;
-      /** Account */
-      account?: {
-        [key: string]: unknown;
-      };
-      /** Contact */
-      contact?: {
-        [key: string]: unknown;
-      };
-      /** Attributes */
-      attributes?: {
-        [key: string]: unknown;
-      };
-      /** Source Url */
-      source_url?: string | null;
-      /** Confidence */
-      confidence?: number | null;
-      /** Raw Payload */
-      raw_payload?: {
-        [key: string]: unknown;
-      };
-    } & {
-      [key: string]: unknown;
     };
     MarkPublicIncentiveBatchPaidApiV2PublicIncentivesBatchesBatchIdMarkPaidPost200Envelope: {
       /** @constant */
@@ -6204,6 +7343,8 @@ export interface components {
       properties?: {
         [key: string]: unknown;
       };
+      /** Associations */
+      associations?: components['schemas']['ObjectRecordAssociationMutation'][];
       /** Search */
       search?: string | null;
       /** Status */
@@ -6223,6 +7364,8 @@ export interface components {
       cost_line_items?: unknown[] | null;
       /** Line Items */
       line_items?: unknown[] | null;
+      /** Associations */
+      associations?: components['schemas']['ObjectRecordAssociationMutation'][] | null;
       /** Properties */
       properties?: {
         [key: string]: unknown | null;
@@ -6235,11 +7378,7 @@ export interface components {
       /** Form View Id */
       form_view_id?: string | null;
       /** Associations */
-      associations?:
-        | {
-            [key: string]: unknown;
-          }[]
-        | null;
+      associations?: components['schemas']['ObjectRecordAssociationMutation'][] | null;
       /** Cost Line Items */
       cost_line_items?: unknown[] | null;
       /** Files */
@@ -6287,21 +7426,6 @@ export interface components {
       language?: string | null;
     } & {
       [key: string]: unknown;
-    };
-    /** OrderBulkCreateRequest */
-    OrderBulkCreateRequest: {
-      /** Orders */
-      orders?: components['schemas']['OrderBulkOrderRequest'][];
-      /**
-       * Create Missing Items
-       * @default false
-       */
-      create_missing_items: boolean;
-      /**
-       * Trigger Workflows
-       * @default false
-       */
-      trigger_workflows: boolean;
     };
     /** PaymentAllocationsUpdateRequest */
     PaymentAllocationsUpdateRequest: {
@@ -6405,6 +7529,228 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    PlanPublicWorkflowTemplateApiV2PublicWorkflowsTemplatesPlanPost200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PublicFlowPlanData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    /** PositionCreateRequest */
+    PositionCreateRequest: {
+      /** Title */
+      title: string;
+      /** Parent Position Id */
+      parent_position_id?: string | null;
+      /** Department */
+      department?: string | null;
+      /** Team */
+      team?: string | null;
+      /** Level */
+      level?: string | null;
+      /** Location */
+      location?: string | null;
+      /** Employment Type */
+      employment_type?: string | null;
+      /**
+       * Fte
+       * @default 1
+       */
+      fte: number;
+      /** Target Start Date */
+      target_start_date?: string | null;
+      /**
+       * Planning Status
+       * @default draft
+       * @enum {string}
+       */
+      planning_status: 'draft' | 'approved' | 'cancelled';
+      /** Job Id */
+      job_id?: string | null;
+      /** Employee Id */
+      employee_id?: string | null;
+    };
+    /** PositionJobRequest */
+    PositionJobRequest: {
+      /** Expected Version */
+      expected_version: number;
+      /** Job Id */
+      job_id: string | null;
+    };
+    /** PositionOccupantRequest */
+    PositionOccupantRequest: {
+      /** Expected Version */
+      expected_version: number;
+      /** Employee Id */
+      employee_id: string | null;
+      /** Source Applicant Id */
+      source_applicant_id?: string | null;
+    };
+    /** PositionUpdateRequest */
+    PositionUpdateRequest: {
+      /** Expected Version */
+      expected_version: number;
+      /** Title */
+      title?: string | null;
+      /** Parent Position Id */
+      parent_position_id?: string | null;
+      /** Department */
+      department?: string | null;
+      /** Team */
+      team?: string | null;
+      /** Level */
+      level?: string | null;
+      /** Location */
+      location?: string | null;
+      /** Employment Type */
+      employment_type?: string | null;
+      /** Fte */
+      fte?: number | null;
+      /** Target Start Date */
+      target_start_date?: string | null;
+      /** Planning Status */
+      planning_status?: ('draft' | 'approved' | 'cancelled') | null;
+      /** Job Id */
+      job_id?: string | null;
+      /** Employee Id */
+      employee_id?: string | null;
+    };
+    /** PresentationCreateRequest */
+    PresentationCreateRequest: {
+      /** Title */
+      title: string;
+      /**
+       * Deck
+       * @description A `sanka.deck/v1` deck. The presentations catalog (`GET …/presentations/catalog`) publishes its JSON Schema, limits and guidance. Give at most one of `deck`, `markdown` and `sourceDocumentId`; with none of them the presentation starts with one title slide.
+       */
+      deck?: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Markdown
+       * @description Markdown to lay out as slides: `---` and the most frequent of the top two heading levels start slides; lists, tables, quotes, images and Mermaid fences become blocks.
+       */
+      markdown?: string | null;
+      /**
+       * Sourcedocumentid
+       * @description A Markdown Doc in the same Docs to convert; the Doc itself is unchanged.
+       */
+      sourceDocumentId?: string | null;
+      /**
+       * Pagesize
+       * @description Slide size; overrides `deck.page.size`. Defaults to 16:9.
+       */
+      pageSize?: ('16:9' | 'a4-landscape') | null;
+      /** @description Theme; overrides `deck.theme`. */
+      theme?: components['schemas']['PresentationThemeChoice'] | null;
+      /**
+       * Folderid
+       * @description Docs folder to create the presentation in.
+       */
+      folderId?: string | null;
+      /** Sourceref */
+      sourceRef?: string | null;
+    };
+    /** PresentationDiagramImageRequest */
+    PresentationDiagramImageRequest: {
+      /**
+       * Diagramid
+       * @description A Sanka diagram in the same workspace; its latest revision is stored.
+       */
+      diagramId: string;
+      /**
+       * Alt
+       * @description Defaults to the diagram's name.
+       */
+      alt?: string | null;
+    };
+    /** PresentationExportRequest */
+    PresentationExportRequest: {
+      /**
+       * Format
+       * @enum {string}
+       */
+      format: 'pptx' | 'pdf' | 'google_slides';
+      /** Slideids */
+      slideIds?: string[] | null;
+      /**
+       * Includehidden
+       * @default false
+       */
+      includeHidden: boolean;
+      /**
+       * Includenotes
+       * @default true
+       */
+      includeNotes: boolean;
+    };
+    /** PresentationImageImportRequest */
+    PresentationImageImportRequest: {
+      /**
+       * Url
+       * @description A public https:// image URL (JPEG, PNG or WebP, at most 10 MiB).
+       */
+      url: string;
+      /** Alt */
+      alt?: string | null;
+    };
+    /** PresentationPatchRequest */
+    PresentationPatchRequest: {
+      /** Expectedrevision */
+      expectedRevision: number;
+      /** Ops */
+      ops: (
+        | components['schemas']['InsertSlidesOp']
+        | components['schemas']['ReplaceSlideOp']
+        | components['schemas']['UpdateSlideOp']
+        | components['schemas']['DeleteSlidesOp']
+        | components['schemas']['MoveSlidesOp']
+        | components['schemas']['InsertBlocksOp']
+        | components['schemas']['UpdateBlockOp']
+        | components['schemas']['ReplaceBlockOp']
+        | components['schemas']['DeleteBlocksOp']
+        | components['schemas']['MoveBlockOp']
+        | components['schemas']['SetSlidePositioningOp']
+        | components['schemas']['SetPageSizeOp']
+        | components['schemas']['SetThemeOp']
+        | components['schemas']['SetTitleOp']
+        | components['schemas']['SetFooterOp']
+      )[];
+    };
+    /** PresentationPreviewRequest */
+    PresentationPreviewRequest: {
+      /**
+       * Slideids
+       * @description Slides to preview (up to 12); omit for the first 12 visible slides.
+       */
+      slideIds?: string[] | null;
+      /**
+       * Width
+       * @description Image width in px.
+       * @default 960
+       * @enum {integer}
+       */
+      width: 640 | 960 | 1280;
+      /**
+       * Format
+       * @default jpeg
+       * @enum {string}
+       */
+      format: 'jpeg' | 'png';
+    };
+    /** PresentationReplaceRequest */
+    PresentationReplaceRequest: {
+      /** Expectedrevision */
+      expectedRevision: number;
+      /** Title */
+      title?: string | null;
+      /**
+       * Deck
+       * @description A `sanka.deck/v1` deck. The presentations catalog (`GET …/presentations/catalog`) publishes its JSON Schema, limits and guidance.
+       */
+      deck: {
+        [key: string]: unknown;
+      };
+    };
     PreviewPublicFreeeInvoiceExportApiV2PublicInvoicesExportsFreeePreviewPost200Envelope: {
       /** @constant */
       success: true;
@@ -6454,6 +7800,36 @@ export interface components {
       /** @constant */
       success: true;
       /** Response Preview Public Moneyforward Invoice Export Api V2 Public Invoices Exports Moneyforward Preview Post */
+      data: {
+        [key: string]: unknown;
+      };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    PreviewPublicPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationPreviewData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    PreviewPublicProgramPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationPreviewData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    PreviewPublicQuickbooksBillExportApiV2PublicBillsExportsQuickbooksOnlinePreviewPost200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Preview Public Quickbooks Bill Export Api V2 Public Bills Exports Quickbooks Online Preview Post */
+      data: {
+        [key: string]: unknown;
+      };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    PreviewPublicQuickbooksInvoiceExportApiV2PublicInvoicesExportsQuickbooksOnlinePreviewPost200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Preview Public Quickbooks Invoice Export Api V2 Public Invoices Exports Quickbooks Online Preview Post */
       data: {
         [key: string]: unknown;
       };
@@ -6541,6 +7917,17 @@ export interface components {
       block_targets?: string[];
       /** Approver User Ids */
       approver_user_ids?: string[];
+      /**
+       * Approval Mode
+       * @default any
+       */
+      approval_mode: string;
+      /** Approver Sequence */
+      approver_sequence?: string[];
+      /** Approval Config */
+      approval_config?: {
+        [key: string]: unknown;
+      };
       /**
        * Worker Scope Type
        * @default all
@@ -6640,6 +8027,46 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    /** PublicFlowConstructRequest */
+    PublicFlowConstructRequest: {
+      /** Plan Digest */
+      plan_digest: string;
+      /**
+       * Attempt Id
+       * Format: uuid
+       */
+      attempt_id: string;
+    };
+    /** PublicFlowTemplatePlanRequest */
+    PublicFlowTemplatePlanRequest: {
+      /**
+       * Request Id
+       * Format: uuid
+       */
+      request_id: string;
+      /** Template Id */
+      template_id: string;
+      /** Template Version */
+      template_version: number;
+      /** Parameters */
+      parameters?: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Workflow Id */
+      workflow_id?: string | null;
+      /** Expected Definition Digest */
+      expected_definition_digest?: string | null;
+    };
+    /** PublicFlowTemplateUseRequest */
+    PublicFlowTemplateUseRequest: {
+      /**
+       * Request Id
+       * Format: uuid
+       */
+      request_id: string;
+      /** Plan Digest */
+      plan_digest: string;
+    };
     /** PublicInvoiceEmailRequest */
     PublicInvoiceEmailRequest: {
       /**
@@ -6664,6 +8091,19 @@ export interface components {
       additional_pdf_attachments?: components['schemas']['PublicInvoiceEmailPdfAttachment'][];
       /** Channel Id */
       channel_id?: string | null;
+      /** Email Channel Id */
+      email_channel_id?: string | null;
+      /** From Email */
+      from_email?: string | null;
+      /** Replace Draft Message Id */
+      replace_draft_message_id?: string | null;
+      /** Send Draft Message Id */
+      send_draft_message_id?: string | null;
+      /**
+       * Schedule Draft Message Id
+       * @description Existing invoice-email draft message UUID to schedule in place while preserving its thread, recipients, body, channel, and attachments.
+       */
+      schedule_draft_message_id?: string | null;
       /** External Id */
       external_id?: string | null;
     };
@@ -6718,6 +8158,8 @@ export interface components {
       properties?: {
         [key: string]: unknown;
       };
+      /** Associations */
+      associations?: components['schemas']['ObjectRecordAssociationMutation'][] | null;
       /**
        * Target
        * @default sanka
@@ -6731,6 +8173,14 @@ export interface components {
       external_object_type?: string | null;
       /** External Id */
       external_id?: string | null;
+      /** Contact Id */
+      contact_id?: string | null;
+      /** Contact External Id */
+      contact_external_id?: string | null;
+      /** Company Id */
+      company_id?: string | null;
+      /** Company External Id */
+      company_external_id?: string | null;
       /** Operation */
       operation?: string | null;
       /**
@@ -6746,6 +8196,21 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    /** PublicOrderBulkCreateRequest */
+    PublicOrderBulkCreateRequest: {
+      /** Orders */
+      orders?: components['schemas']['PublicOrderBulkOrderRequest'][];
+      /**
+       * Create Missing Items
+       * @default false
+       */
+      create_missing_items: boolean;
+      /**
+       * Trigger Workflows
+       * @default false
+       */
+      trigger_workflows: boolean;
+    };
     /** PublicProjectRequest */
     PublicProjectRequest: {
       /** Title */
@@ -6754,6 +8219,8 @@ export interface components {
       description?: string | null;
       /** Default */
       default?: boolean | null;
+      /** Project Status */
+      project_status?: ('not_started' | 'in_progress' | 'on_hold' | 'completed') | null;
       /** Statuses */
       statuses?: components['schemas']['PublicProjectStatusRequest'][] | null;
     };
@@ -6803,6 +8270,11 @@ export interface components {
       external_id?: string | null;
       /** Field Type */
       field_type?: string | null;
+      /**
+       * Calculation Formula
+       * @description HubSpot calculation formula for integration properties. When supplied, HubSpot fieldType is forced to calculation_equation.
+       */
+      calculation_formula?: string | null;
       /** Group Name */
       group_name?: string | null;
       /** Options */
@@ -7037,7 +8509,10 @@ export interface components {
       source_record?: {
         [key: string]: unknown;
       } | null;
-      /** Options */
+      /**
+       * Options
+       * @description Workflow-specific runtime options. Accounting document exports accept either an explicit selected_invoice_ids/selected_bill_ids scope, or sync_scope=all_records_in_view with flag_all=true plus the current view, search, usage status, and filter fields. The latter is resolved to a stable record-id snapshot before the provider job is queued.
+       */
       options?: {
         [key: string]: unknown;
       };
@@ -7047,6 +8522,12 @@ export interface components {
       language?: string | null;
       /** Lang */
       lang?: string | null;
+    };
+    PushPublicVersionApiV2PublicCodeFunctionsFunctionRefVersionsPost201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeVersionData'];
+      meta: components['schemas']['EnvelopeMeta'];
     };
     QueryPublicRecordsApiV2PublicRecordsQueryPost200Envelope: {
       /** @constant */
@@ -7082,6 +8563,18 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ReplacePublicPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    ReplacePublicProgramPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     /** ReportMutationRequest */
@@ -7244,6 +8737,36 @@ export interface components {
       data: components['schemas']['PublicInvoiceEmailData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
+    SetPublicAliasApiV2PublicCodeFunctionsFunctionRefAliasesAliasPut200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeAliasData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    SetPublicGoalTargets200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalDetailData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    SetPublicSecretApiV2PublicCodeFunctionsFunctionRefSecretsNamePut200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeSecretData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    SetPublicWorkforcePositionJob200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['WorkforcePositionData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    SetPublicWorkforcePositionOccupant200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['WorkforcePositionData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     StartPublicFreeeInvoiceExportApiV2PublicInvoicesExportsFreeePost200Envelope: {
       /** @constant */
       success: true;
@@ -7298,6 +8821,24 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    StartPublicQuickbooksBillExportApiV2PublicBillsExportsQuickbooksOnlinePost200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Start Public Quickbooks Bill Export Api V2 Public Bills Exports Quickbooks Online Post */
+      data: {
+        [key: string]: unknown;
+      };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    StartPublicQuickbooksInvoiceExportApiV2PublicInvoicesExportsQuickbooksOnlinePost200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Start Public Quickbooks Invoice Export Api V2 Public Invoices Exports Quickbooks Online Post */
+      data: {
+        [key: string]: unknown;
+      };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     StartPublicWorkflowCompatApiV2PublicWorkflowRunsStartPost200Envelope: {
       /** @constant */
       success: true;
@@ -7341,6 +8882,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UpdatePublicApplicant200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     UpdatePublicAttendanceRecordApiV2PublicAttendanceRecordsAttendanceRecordIdPut200Envelope: {
@@ -7424,6 +8971,12 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    UpdatePublicDealPipelineApiV2PublicDealsPipelinesPipelineIdPatch200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['DealPipelineData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     UpdatePublicDeveloperPropertyApiV2PublicPropertiesObjectNamePropertyRefPut200Envelope: {
       /** @constant */
       success: true;
@@ -7487,6 +9040,18 @@ export interface components {
       data: components['schemas']['FerryProgramData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
+    UpdatePublicFunctionApiV2PublicCodeFunctionsFunctionRefPatch200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['CustomCodeFunctionData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UpdatePublicGoal200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['GoalData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     UpdatePublicIncentivePlanApiV2PublicIncentivesPlansPlanIdPatch200Envelope: {
       /** @constant */
       success: true;
@@ -7494,6 +9059,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UpdatePublicInterview200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     UpdatePublicInventoryApiV2PublicInventoriesInventoryIdPut200Envelope: {
@@ -7530,6 +9101,12 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UpdatePublicJobPosting200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['ObjectRecordData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     UpdatePublicJournalApiV2PublicJournalsJournalIdPut200Envelope: {
@@ -7584,6 +9161,18 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UpdatePublicPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UpdatePublicProgramPresentation200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationData'];
       meta: components['schemas']['EnvelopeMeta'];
     };
     UpdatePublicProjectApiV2PublicProjectsProjectIdPut200Envelope: {
@@ -7673,6 +9262,12 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    UpdatePublicWorkforcePosition200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['WorkforcePositionData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     UploadPublicBillFileApiV2PublicBillsFilesPost200Envelope: {
       /** @constant */
       success: true;
@@ -7727,6 +9322,18 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    UploadPublicPresentationImage201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationImageData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
+    UploadPublicProgramPresentationImage201Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PresentationImageData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     UploadPublicPurchaseOrderFileApiV2PublicPurchaseOrdersFilesPost200Envelope: {
       /** @constant */
       success: true;
@@ -7772,6 +9379,12 @@ export interface components {
       };
       meta: components['schemas']['EnvelopeMeta'];
     };
+    UsePublicWorkflowTemplateApiV2PublicWorkflowsTemplatesUsePost200Envelope: {
+      /** @constant */
+      success: true;
+      data: components['schemas']['PublicFlowConstructData'];
+      meta: components['schemas']['EnvelopeMeta'];
+    };
     /** ViewCreateRequest */
     ViewCreateRequest: {
       /** Title */
@@ -7806,7 +9419,8 @@ export interface components {
         | 'receivable_balance'
         | 'payable_balance'
         | 'pnl'
-        | 'balance_sheet';
+        | 'balance_sheet'
+        | 'cash_flow';
       /** Group Field Id */
       group_field_id?: string | null;
       /** Column Field Ids */
@@ -7836,10 +9450,20 @@ export interface components {
             | 'payable_balance'
             | 'pnl'
             | 'balance_sheet'
+            | 'cash_flow'
           )
         | null;
       /** Group Field Id */
       group_field_id?: string | null;
+    };
+    WithdrawApprovalRequestApiV2PublicApprovalRequestsHistoryIdWithdrawPost200Envelope: {
+      /** @constant */
+      success: true;
+      /** Response Withdraw Approval Request Api V2 Public Approval Requests  History Id  Withdraw Post */
+      data: {
+        [key: string]: unknown;
+      };
+      meta: components['schemas']['EnvelopeMeta'];
     };
     WritebackPublicSalesforceQuoteReadinessApiV2PublicCpqQuoteReadinessSalesforceWritebackPost200Envelope: {
       /** @constant */
@@ -7860,6 +9484,29 @@ export interface components {
       ctx_id: string;
       pagination?: components['schemas']['PaginationMeta'];
       toast?: components['schemas']['ToastMessage'];
+    };
+    /** ObjectRecordData */
+    ObjectRecordData: {
+      /** Id */
+      id: string;
+      /** Record Id */
+      record_id: string;
+      /** Object Type */
+      object_type: string;
+      /** Custom Object Id */
+      custom_object_id?: string | null;
+      /** Status */
+      status?: string | null;
+      /** Usage Status */
+      usage_status?: string | null;
+      /** Properties */
+      properties?: {
+        [key: string]: unknown | null;
+      };
+      /** Display Properties */
+      display_properties?: {
+        [key: string]: components['schemas']['ObjectRecordDisplayValue'];
+      };
     };
     /** FerryProgramTodoBatchUpsertData */
     FerryProgramTodoBatchUpsertData: {
@@ -7908,58 +9555,100 @@ export interface components {
         [key: string]: unknown;
       } | null;
     };
-    /** LookoutProviderActionData */
-    LookoutProviderActionData: {
+    /** PresentationExportData */
+    PresentationExportData: {
       /** Id */
       id: string;
-      /** Workspace Id */
-      workspace_id: string;
-      /** Run Id */
-      run_id: string;
+      /** Documentid */
+      documentId: string;
       /**
-       * Provider
+       * Product
        * @enum {string}
        */
-      provider: 'google_ads' | 'meta_ads' | 'hubspot';
-      /** Action Slug */
-      action_slug: string;
-      /** Target Id */
-      target_id?: string | null;
-      /** Campaign Id */
-      campaign_id?: string | null;
-      /** Input Data */
-      input_data?: {
-        [key: string]: unknown;
-      };
-      /** Safety */
-      safety?: {
-        [key: string]: unknown;
-      };
+      product: 'sanka' | 'flow';
+      /** Revision */
+      revision: number;
+      /**
+       * Format
+       * @enum {string}
+       */
+      format: 'pptx' | 'pdf' | 'google_slides';
       /**
        * Status
        * @enum {string}
        */
-      status: 'queued' | 'claimed' | 'succeeded' | 'failed';
-      /** Provider Response */
-      provider_response?: {
+      status: 'queued' | 'rendering' | 'writing' | 'uploading' | 'completed' | 'failed' | 'cancelled';
+      /**
+       * Progress
+       * @default 0
+       */
+      progress: number;
+      /** Filename */
+      filename?: string | null;
+      /** Sizebytes */
+      sizeBytes?: number | null;
+      /** Warnings */
+      warnings?: {
         [key: string]: unknown;
-      };
-      /** Error */
-      error?: string | null;
-      /** Claimed At */
-      claimed_at?: string | null;
-      /** Completed At */
-      completed_at?: string | null;
+      }[];
+      /** Errorcode */
+      errorCode?: string | null;
+      /** Errormessage */
+      errorMessage?: string | null;
+      /** Googleslidesurl */
+      googleSlidesUrl?: string | null;
       /**
-       * Created At
-       * Format: date-time
+       * Downloadpath
+       * @description App-relative download route; present once the export completed.
        */
-      created_at: string;
+      downloadPath?: string | null;
+      /** Createdat */
+      createdAt?: string | null;
+      /** Startedat */
+      startedAt?: string | null;
+      /** Finishedat */
+      finishedAt?: string | null;
+      /** Expiresat */
+      expiresAt?: string | null;
+    };
+    /** ObjectRecordAssociationMutation */
+    ObjectRecordAssociationMutation: {
+      /** Definition Id */
+      definition_id: string;
+      /** Target Refs */
+      target_refs?: components['schemas']['RecordRef'][];
       /**
-       * Updated At
-       * Format: date-time
+       * Confirm Association Warnings
+       * @default false
        */
-      updated_at: string;
+      confirm_association_warnings: boolean;
+    };
+    /** PublicFlowConstructData */
+    PublicFlowConstructData: {
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+      /**
+       * Workflow Id
+       * Format: uuid
+       */
+      workflow_id: string;
+      /**
+       * Request Id
+       * Format: uuid
+       */
+      request_id: string;
+      /** Plan Digest */
+      plan_digest: string;
+      /** Definition Digest */
+      definition_digest: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'constructed' | 'already_constructed';
     };
     /** AssociationEdgeMutationData */
     AssociationEdgeMutationData: {
@@ -7989,6 +9678,27 @@ export interface components {
       meta?: {
         [key: string]: unknown;
       };
+    };
+    /** DealPipelineData */
+    DealPipelineData: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Internal Name */
+      internal_name: string;
+      /**
+       * Is Default
+       * @default false
+       */
+      is_default: boolean;
+      /**
+       * Order
+       * @default 0
+       */
+      order: number;
+      /** Stages */
+      stages?: components['schemas']['DealPipelineStageData'][];
     };
     /** FerryDiagramData */
     FerryDiagramData: {
@@ -8038,6 +9748,15 @@ export interface components {
       contentMarkdown: string;
       /** Sourceref */
       sourceRef?: string | null;
+      /** Sortorder */
+      sortOrder?: number | null;
+      /**
+       * Pinned
+       * @default false
+       */
+      pinned: boolean;
+      /** Archivedat */
+      archivedAt?: string | null;
       /** Createdbyid */
       createdById?: number | null;
       /** Updatedbyid */
@@ -8089,6 +9808,29 @@ export interface components {
       listPrice?: number | null;
       /** Quotedprice */
       quotedPrice?: number | null;
+      /**
+       * Migrationaccessstate
+       * @default scan_required
+       * @enum {string}
+       */
+      migrationAccessState:
+        | 'scan_required'
+        | 'checkout_ready'
+        | 'awaiting_payment'
+        | 'active'
+        | 'credits_required'
+        | 'enterprise_required';
+      /** Migrationaccesssource */
+      migrationAccessSource?:
+        | ('credits' | 'ferry_pack' | 'ferry_pro' | 'enterprise' | 'waiver' | 'legacy_expert')
+        | null;
+      /** Packmaximumrecords */
+      packMaximumRecords?: number | null;
+      /**
+       * Enterpriseentitled
+       * @default false
+       */
+      enterpriseEntitled: boolean;
       /**
        * Feewaived
        * @default false
@@ -8142,6 +9884,153 @@ export interface components {
       /** Updatedat */
       updatedAt?: string | null;
     };
+    /** CustomCodeFunctionData */
+    CustomCodeFunctionData: {
+      /** Id */
+      id: string;
+      /** Workspace Id */
+      workspace_id: string;
+      /** Slug */
+      slug: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description?: string | null;
+      /**
+       * Runtime
+       * @enum {string}
+       */
+      runtime: 'node22' | 'python312';
+      /**
+       * Source Mode
+       * @enum {string}
+       */
+      source_mode: 'ui' | 'git';
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'active' | 'disabled' | 'archived';
+      /** Latest Version */
+      latest_version?: number | null;
+      /** Live Version */
+      live_version?: number | null;
+      /** Created At */
+      created_at?: string | null;
+      /** Updated At */
+      updated_at?: string | null;
+      /** Created By Id */
+      created_by_id?: number | null;
+    };
+    /** GoalData */
+    GoalData: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /**
+       * Metric
+       * @enum {string}
+       */
+      metric: 'deals_created' | 'invoice_revenue' | 'custom';
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: 'count' | 'money' | 'number';
+      /** Source */
+      source: string;
+      definition: components['schemas']['GoalMetricDefinition'];
+      /** Amount */
+      amount: ('before_tax' | 'including_tax') | null;
+      /** Currency */
+      currency: string | null;
+      /**
+       * Assignment
+       * @enum {string}
+       */
+      assignment: 'company' | 'people' | 'company_and_people';
+      /** Assignees */
+      assignees: components['schemas']['GoalOwner'][];
+      /** Version */
+      version: number;
+      /** Archived */
+      archived: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /** PresentationData */
+    PresentationData: {
+      /** Id */
+      id: string;
+      /** Programid */
+      programId?: string | null;
+      /** Workspaceid */
+      workspaceId: string;
+      /**
+       * Product
+       * @enum {string}
+       */
+      product: 'sanka' | 'flow';
+      /**
+       * Kind
+       * @default presentation
+       * @constant
+       */
+      kind: 'presentation';
+      /** Title */
+      title: string;
+      /** Revision */
+      revision: number;
+      deck: components['schemas']['Deck'];
+      /** Slidecount */
+      slideCount: number;
+      /**
+       * Outline
+       * @description Read-only Markdown outline derived from the deck.
+       */
+      outline: string;
+      /**
+       * Updatedvia
+       * @enum {string}
+       */
+      updatedVia: 'app' | 'api' | 'mcp' | 'system';
+      /** Sourceref */
+      sourceRef?: string | null;
+      /**
+       * Pinned
+       * @default false
+       */
+      pinned: boolean;
+      /** Archivedat */
+      archivedAt?: string | null;
+      /** Createdbyid */
+      createdById?: number | null;
+      /** Updatedbyid */
+      updatedById?: number | null;
+      /** Createdat */
+      createdAt?: string | null;
+      /** Updatedat */
+      updatedAt?: string | null;
+      /**
+       * Apppath
+       * @description App-relative URL of the Docs page with this presentation open.
+       */
+      appPath: string;
+      /** Warnings */
+      warnings?: components['schemas']['PresentationWarning'][];
+    };
     /** PublicProjectMutationData */
     PublicProjectMutationData: {
       /** Ok */
@@ -8161,6 +10050,111 @@ export interface components {
             [key: string]: unknown;
           }[]
         | null;
+    };
+    /** WorkforcePositionData */
+    WorkforcePositionData: {
+      /** Id */
+      id: string;
+      /** Display Id */
+      display_id: number;
+      /** Parent Position Id */
+      parent_position_id?: string | null;
+      /** Title */
+      title: string;
+      /** Department */
+      department?: string | null;
+      /** Team */
+      team?: string | null;
+      /** Level */
+      level?: string | null;
+      /** Location */
+      location?: string | null;
+      /** Employment Type */
+      employment_type?: string | null;
+      /**
+       * Fte
+       * @default 1
+       */
+      fte: number;
+      /** Target Start Date */
+      target_start_date?: string | null;
+      /**
+       * Planning Status
+       * @enum {string}
+       */
+      planning_status: 'draft' | 'approved' | 'cancelled';
+      /**
+       * Staffing Phase
+       * @enum {string}
+       */
+      staffing_phase: 'planned' | 'ready_to_hire' | 'recruiting' | 'interviewing' | 'offer' | 'filled';
+      /** Version */
+      version: number;
+      occupant?: components['schemas']['PositionOccupantData'] | null;
+      job?: components['schemas']['PositionJobData'] | null;
+    };
+    /** DealPipelineStageCreate */
+    DealPipelineStageCreate: {
+      /** Name */
+      name: string;
+      /**
+       * Internal Value
+       * @description Value stored on Deals in this stage. Derived from the name when omitted; normalized to lowercase letters, digits and underscores.
+       */
+      internal_value?: string | null;
+      /**
+       * Score
+       * @default 0
+       */
+      score: number;
+      /**
+       * Is Default
+       * @description Exactly one stage is the default. The first stage is used when none is.
+       * @default false
+       */
+      is_default: boolean;
+      /**
+       * Is Hidden
+       * @default false
+       */
+      is_hidden: boolean;
+    };
+    /** DealPipelineStageRemoval */
+    DealPipelineStageRemoval: {
+      /** Id */
+      id: string;
+      /**
+       * Replacement Stage Id
+       * @description Kept stage of the same pipeline that receives this stage's Deals. Required when Deals use the removed stage.
+       */
+      replacement_stage_id?: string | null;
+    };
+    /** DealPipelineStageUpdate */
+    DealPipelineStageUpdate: {
+      /**
+       * Id
+       * @description Existing stage id. Omit it to add a new stage at this position.
+       */
+      id?: string | null;
+      /**
+       * Name
+       * @description Required for a new stage; an existing stage keeps its name when omitted.
+       */
+      name?: string | null;
+      /**
+       * Internal Value
+       * @description An existing stage keeps its value when omitted. Changing it moves the stage's Deals to the new value.
+       */
+      internal_value?: string | null;
+      /** Score */
+      score?: number | null;
+      /**
+       * Is Default
+       * @description Set true on one stage to make it the default. Omit it everywhere to keep the current default stage.
+       */
+      is_default?: boolean | null;
+      /** Is Hidden */
+      is_hidden?: boolean | null;
     };
     /** FerryDiagramDeleteData */
     FerryDiagramDeleteData: {
@@ -8199,6 +10193,19 @@ export interface components {
             [key: string]: unknown;
           }[]
         | null;
+    };
+    /**
+     * CustomCodeSecretDeleteData
+     * @description Deletion still answers with an envelope, so clients need no 204 special case.
+     */
+    CustomCodeSecretDeleteData: {
+      /** Name */
+      name: string;
+      /**
+       * Deleted
+       * @default true
+       */
+      deleted: boolean;
     };
     /** EnrichData */
     EnrichData: {
@@ -8279,11 +10286,38 @@ export interface components {
        * @default smoothstep
        * @enum {string}
        */
-      type: 'default' | 'smoothstep';
+      type: 'default' | 'smoothstep' | 'straight';
       /** Sourcehandle */
       sourceHandle?: string | null;
+      /**
+       * Strokewidth
+       * @description Connector stroke width in CSS pixels.
+       */
+      strokeWidth?: number | null;
       /** Targethandle */
       targetHandle?: string | null;
+      /**
+       * Sourcearrow
+       * @description Render an arrowhead at the connector source endpoint.
+       * @default false
+       */
+      sourceArrow: boolean;
+      /**
+       * Sourcecardinality
+       * @description Optional ER cardinality at the connector source endpoint. Clients render it as one bar, circle plus bar, bar plus Crow's Foot, or circle plus Crow's Foot.
+       */
+      sourceCardinality?: ('one' | 'zero_or_one' | 'one_or_many' | 'zero_or_many') | null;
+      /**
+       * Targetarrow
+       * @description Render an arrowhead at the connector target endpoint.
+       * @default false
+       */
+      targetArrow: boolean;
+      /**
+       * Targetcardinality
+       * @description Optional ER cardinality at the connector target endpoint. Clients render it as one bar, circle plus bar, bar plus Crow's Foot, or circle plus Crow's Foot.
+       */
+      targetCardinality?: ('one' | 'zero_or_one' | 'one_or_many' | 'zero_or_many') | null;
     };
     /** FerryDiagramNode */
     FerryDiagramNode: {
@@ -8296,6 +10330,10 @@ export interface components {
       type: 'objectTable' | 'process' | 'note';
       position: components['schemas']['FerryDiagramPosition'];
       data: components['schemas']['FerryDiagramNodeData'];
+      /** Width */
+      width?: number | null;
+      /** Height */
+      height?: number | null;
     };
     /** FerryDiagramViewport */
     FerryDiagramViewport: {
@@ -8364,30 +10402,117 @@ export interface components {
       parentTodoId?: string | null;
       /** Sortorder */
       sortOrder?: number | null;
+      /** Archivedat */
+      archivedAt?: string | null;
+      /** Assigneeuserids */
+      assigneeUserIds?: string[];
+      /** Assigneegroupids */
+      assigneeGroupIds?: string[];
       /** Id */
       id?: string | null;
     };
-    /** ObjectRecordData */
-    ObjectRecordData: {
-      /** Id */
-      id: string;
-      /** Record Id */
-      record_id: string;
-      /** Object Type */
-      object_type: string;
-      /** Custom Object Id */
-      custom_object_id?: string | null;
-      /** Status */
-      status?: string | null;
-      /** Usage Status */
-      usage_status?: string | null;
-      /** Properties */
-      properties?: {
-        [key: string]: unknown | null;
+    /** CustomCodeFunctionDetailData */
+    CustomCodeFunctionDetailData: {
+      function: components['schemas']['CustomCodeFunctionData'];
+      /** Aliases */
+      aliases?: components['schemas']['CustomCodeAliasData'][];
+      latest_version?: components['schemas']['CustomCodeVersionData'] | null;
+    };
+    /** GoalDetailData */
+    GoalDetailData: {
+      goal: components['schemas']['GoalData'];
+      /** Fiscal Year */
+      fiscal_year: number;
+      /** Fiscal Year Start Month */
+      fiscal_year_start_month: number;
+      /** Months */
+      months: string[];
+      /** Rows */
+      rows: components['schemas']['GoalTargetRow'][];
+      /** Can Edit */
+      can_edit: boolean;
+    };
+    /** GoalProgressData */
+    GoalProgressData: {
+      goal: components['schemas']['GoalData'];
+      /** Subject */
+      subject: string;
+      owner: components['schemas']['GoalOwner'] | null;
+      /**
+       * As Of
+       * Format: date
+       */
+      as_of: string;
+      /** Fiscal Year */
+      fiscal_year: number;
+      /** Months */
+      months: components['schemas']['GoalMonthPoint'][];
+      /** Periods */
+      periods: components['schemas']['GoalPeriodProgress'][];
+      /** People Period */
+      people_period?: ('month' | 'quarter' | 'half' | 'year') | null;
+      /** People */
+      people?: components['schemas']['GoalPersonProgress'][];
+      /**
+       * Excluded Records
+       * @default 0
+       */
+      excluded_records: number;
+    };
+    /** PresentationCatalogData */
+    PresentationCatalogData: {
+      /** Schemaversions */
+      schemaVersions: string[];
+      /**
+       * Features
+       * @description Optional capabilities this workspace may use, e.g. `freeform`.
+       */
+      features?: string[];
+      /** Pagesizes */
+      pageSizes: {
+        [key: string]: unknown;
+      }[];
+      /** Layouts */
+      layouts: {
+        [key: string]: unknown;
+      }[];
+      /** Blocks */
+      blocks: {
+        [key: string]: unknown;
+      }[];
+      /** Accents */
+      accents: {
+        [key: string]: unknown;
+      }[];
+      /** Themes */
+      themes: {
+        [key: string]: unknown;
+      }[];
+      /**
+       * Icons
+       * @description Lucide icon names allowed in card items.
+       */
+      icons: string[];
+      /** Limits */
+      limits: {
+        [key: string]: number;
       };
-      /** Display Properties */
-      display_properties?: {
-        [key: string]: components['schemas']['ObjectRecordDisplayValue'];
+      /** Guidance */
+      guidance: string[];
+      /** Deckjsonschema */
+      deckJsonSchema: {
+        [key: string]: unknown;
+      };
+      /** Example */
+      example: {
+        [key: string]: unknown;
+      };
+      /**
+       * Freeform
+       * @description Free placement (`positioning: free` slides): units, safe areas, grid, minimum and default frames, text sizes, shape tones and guidance.
+       */
+      freeform?: {
+        [key: string]: unknown;
       };
     };
     /** PublicProject */
@@ -8405,6 +10530,12 @@ export interface components {
        * @default false
        */
       default: boolean;
+      /**
+       * Project Status
+       * @default not_started
+       * @enum {string}
+       */
+      project_status: 'not_started' | 'in_progress' | 'on_hold' | 'completed';
       /** Statuses */
       statuses?: components['schemas']['PublicProjectStatus'][];
       /**
@@ -8440,12 +10571,113 @@ export interface components {
        */
       message: string;
     };
+    /** PublicFlowStateData */
+    PublicFlowStateData: {
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+      /**
+       * Workflow Id
+       * Format: uuid
+       */
+      workflow_id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'managed' | 'unmanaged';
+      /** Definition Digest */
+      definition_digest?: string | null;
+      /**
+       * Active
+       * @default false
+       */
+      active: boolean;
+      /** Parameters */
+      parameters?: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Template Parameters */
+      template_parameters?: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Available Operations */
+      available_operations?: string[];
+    };
+    /** WorkforceOrganizationData */
+    WorkforceOrganizationData: {
+      /**
+       * Can Manage Occupants
+       * @default false
+       */
+      can_manage_occupants: boolean;
+      /** Nodes */
+      nodes?: components['schemas']['WorkforcePositionData'][];
+      /** Unassigned Jobs */
+      unassigned_jobs?: components['schemas']['UnassignedJobData'][];
+      summary?: components['schemas']['WorkforceOrganizationSummary'];
+    };
+    /**
+     * GoalMetricDefinition
+     * @description What a goal counts or sums: one object's active records, by the month of one of their
+     *     dates, narrowed by filters (the same expressions as saved views).
+     */
+    GoalMetricDefinition: {
+      /** Source */
+      source: string;
+      /**
+       * Measure
+       * @default count
+       */
+      measure: string;
+      /**
+       * Date Field
+       * @default created_at
+       */
+      date_field: string;
+      /** Filters */
+      filters?: components['schemas']['SearchFilterExpression'][];
+    };
+    /** GoalTargetCell */
+    GoalTargetCell: {
+      /** Owner Id */
+      owner_id?: number | null;
+      /**
+       * Month
+       * Format: date
+       */
+      month: string;
+      /** Target */
+      target?: number | string | null;
+    };
     /** TransferColumnMapping */
     TransferColumnMapping: {
       /** Source Header */
       source_header: string;
       /** Target Field */
       target_field: string;
+      /** Target Label */
+      target_label?: string | null;
+    };
+    /**
+     * PresentationImageData
+     * @description An image stored with the presentation; use `assetId` in image blocks and accents.
+     */
+    PresentationImageData: {
+      /** Assetid */
+      assetId: string;
+      /** Contenttype */
+      contentType: string;
+      /** Sizebytes */
+      sizeBytes: number;
+      /** Width */
+      width: number;
+      /** Height */
+      height: number;
+      /** Alt */
+      alt?: string | null;
     };
     /** IncentiveAllocationLine */
     IncentiveAllocationLine: {
@@ -8453,76 +10685,6 @@ export interface components {
       owner_id: string;
       /** Allocation Percent */
       allocation_percent: number;
-    };
-    /** LookoutSignalData */
-    LookoutSignalData: {
-      /**
-       * Provider
-       * @default lookout
-       */
-      provider: string;
-      /** Signal Type */
-      signal_type: string;
-      /** Dedupe Key */
-      dedupe_key: string;
-      /**
-       * Occurred At
-       * Format: date-time
-       */
-      occurred_at?: string;
-      /** Account */
-      account?: {
-        [key: string]: unknown;
-      };
-      /** Contact */
-      contact?: {
-        [key: string]: unknown;
-      };
-      /** Attributes */
-      attributes?: {
-        [key: string]: unknown;
-      };
-      /** Source Url */
-      source_url?: string | null;
-      /** Confidence */
-      confidence?: number | null;
-      /** Raw Payload */
-      raw_payload?: {
-        [key: string]: unknown;
-      };
-      /** Id */
-      id: string;
-      /** Workspace Id */
-      workspace_id: string;
-      /**
-       * Status
-       * @default received
-       */
-      status: string;
-      /**
-       * Received At
-       * Format: date-time
-       */
-      received_at: string;
-      /**
-       * Duplicate
-       * @default false
-       */
-      duplicate: boolean;
-      /** Dispatched Motion Ids */
-      dispatched_motion_ids?: string[];
-    } & {
-      [key: string]: unknown;
-    };
-    /** LookoutProviderActionListData */
-    LookoutProviderActionListData: {
-      /** Items */
-      items?: components['schemas']['LookoutProviderActionData'][];
-      /**
-       * Total
-       * @default 0
-       */
-      total: number;
     };
     /** ObjectRecordListData */
     ObjectRecordListData: {
@@ -8661,6 +10823,46 @@ export interface components {
       /** Count */
       count: number;
     };
+    /** CustomCodeFunctionListData */
+    CustomCodeFunctionListData: {
+      /** Functions */
+      functions?: components['schemas']['CustomCodeFunctionData'][];
+      /**
+       * Total Count
+       * @default 0
+       */
+      total_count: number;
+    };
+    /** GoalMetricCatalog */
+    GoalMetricCatalog: {
+      /** Templates */
+      templates: components['schemas']['GoalTemplate'][];
+      /** Sources */
+      sources: components['schemas']['GoalSourceOption'][];
+    };
+    /** GoalListData */
+    GoalListData: {
+      /** Items */
+      items: components['schemas']['GoalListItem'][];
+      /** Total */
+      total: number;
+      /** Can Edit */
+      can_edit: boolean;
+      /** Fiscal Year Start Month */
+      fiscal_year_start_month: number;
+      /** Default Currency */
+      default_currency: string;
+    };
+    /** PresentationListData */
+    PresentationListData: {
+      /** Presentations */
+      presentations: components['schemas']['PresentationSummaryData'][];
+      /**
+       * Nextcursor
+       * @description Pass as `cursor` for the next page; null on the last page.
+       */
+      nextCursor?: string | null;
+    };
     /** PublicProjectListData */
     PublicProjectListData: {
       /** Items */
@@ -8677,6 +10879,21 @@ export interface components {
       meta?: {
         [key: string]: unknown;
       };
+    };
+    /** CustomCodeSecretListData */
+    CustomCodeSecretListData: {
+      /** Secrets */
+      secrets?: components['schemas']['CustomCodeSecretData'][];
+    };
+    /** CustomCodeVersionListData */
+    CustomCodeVersionListData: {
+      /** Versions */
+      versions?: components['schemas']['CustomCodeVersionData'][];
+      /**
+       * Total Count
+       * @default 0
+       */
+      total_count: number;
     };
     /** WorkflowListData */
     WorkflowListData: {
@@ -8707,27 +10924,6 @@ export interface components {
        */
       message: string;
     };
-    /** OrderBulkOrderRequest */
-    OrderBulkOrderRequest: {
-      /** External Id */
-      external_id: string;
-      /** Items */
-      items?: components['schemas']['OrderLineItemMutationRequest'][] | null;
-      /** Line Items */
-      line_items?: components['schemas']['OrderLineItemMutationRequest'][] | null;
-      /** Company External Id */
-      company_external_id?: string | null;
-      /** Company Id */
-      company_id?: string | null;
-      /** Delivery Status */
-      delivery_status?: string | null;
-      /** Order At */
-      order_at?: string | null;
-      /** Status */
-      status?: string | null;
-      /** Currency */
-      currency?: string | null;
-    };
     /** PaymentAllocationSaveInput */
     PaymentAllocationSaveInput: {
       /** Invoice Id */
@@ -8753,6 +10949,323 @@ export interface components {
        * @default
        */
       notes: string | null;
+    };
+    /** PublicFlowPlanData */
+    PublicFlowPlanData: {
+      /**
+       * Workspace Id
+       * Format: uuid
+       */
+      workspace_id: string;
+      /**
+       * Request Id
+       * Format: uuid
+       */
+      request_id: string;
+      /** Workflow Id */
+      workflow_id?: string | null;
+      /** Plan Digest */
+      plan_digest: string;
+      /** Template Id */
+      template_id: string;
+      /** Template Version */
+      template_version: number;
+      /**
+       * Operation
+       * @enum {string}
+       */
+      operation: 'create' | 'update';
+      /** Applicable */
+      applicable: boolean;
+      /** Parameters */
+      parameters: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Changes */
+      changes?: components['schemas']['PublicFlowFieldChange'][];
+      /** Conflicts */
+      conflicts?: components['schemas']['PublicFlowConflict'][];
+      /** Preserved Fields */
+      preserved_fields?: string[];
+      /** Blocker Codes */
+      blocker_codes?: string[];
+      /** Required Capabilities */
+      required_capabilities?: string[];
+      /**
+       * Construction
+       * @default inactive
+       * @constant
+       */
+      construction: 'inactive';
+    };
+    /** PresentationThemeChoice */
+    PresentationThemeChoice: {
+      /**
+       * Id
+       * @enum {string}
+       */
+      id: 'sanka-paper' | 'ink' | 'plain';
+      /**
+       * Version
+       * @description Omit for the latest version.
+       */
+      version?: number | null;
+    };
+    /** DeleteBlocksOp */
+    DeleteBlocksOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'delete_blocks';
+      /** Slideid */
+      slideId: string;
+      /** Blockids */
+      blockIds: string[];
+    };
+    /** DeleteSlidesOp */
+    DeleteSlidesOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'delete_slides';
+      /** Slideids */
+      slideIds: string[];
+    };
+    /** InsertBlocksOp */
+    InsertBlocksOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'insert_blocks';
+      /** Slideid */
+      slideId: string;
+      /** @description Insert into this column instead of the slide's top level. */
+      parent?: components['schemas']['BlockParent'] | null;
+      /**
+       * After
+       * @description Block to insert after; null inserts first; omit to append.
+       */
+      after?: string | null;
+      /** Blocks */
+      blocks: {
+        [key: string]: unknown;
+      }[];
+    };
+    /** InsertSlidesOp */
+    InsertSlidesOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'insert_slides';
+      /**
+       * After
+       * @description Slide to insert after; null inserts first; omit to append.
+       */
+      after?: string | null;
+      /** Slides */
+      slides: {
+        [key: string]: unknown;
+      }[];
+    };
+    /** MoveBlockOp */
+    MoveBlockOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'move_block';
+      /** Blockid */
+      blockId: string;
+      /** Toslideid */
+      toSlideId: string;
+      /** @description Move into this column instead of the slide's top level. */
+      parent?: components['schemas']['BlockParent'] | null;
+      /**
+       * After
+       * @description Block to move after; null moves first; omit to move last. On a free slide the order is the stacking order (bottom first).
+       */
+      after?: string | null;
+      /**
+       * Frame
+       * @description Where the block goes on a free target slide (required when it moves to another free slide; a line keeps its endpoints). Not allowed for a flow target.
+       */
+      frame?: {
+        [key: string]: unknown;
+      } | null;
+    };
+    /** MoveSlidesOp */
+    MoveSlidesOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'move_slides';
+      /** Slideids */
+      slideIds: string[];
+      /**
+       * After
+       * @description Slide to move after; null moves first; omit to move last.
+       */
+      after?: string | null;
+    };
+    /** ReplaceBlockOp */
+    ReplaceBlockOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'replace_block';
+      /** Slideid */
+      slideId: string;
+      /** Blockid */
+      blockId: string;
+      /** Block */
+      block: {
+        [key: string]: unknown;
+      };
+    };
+    /** ReplaceSlideOp */
+    ReplaceSlideOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'replace_slide';
+      /** Slideid */
+      slideId: string;
+      /** Slide */
+      slide: {
+        [key: string]: unknown;
+      };
+    };
+    /** SetFooterOp */
+    SetFooterOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'set_footer';
+      /** Footer */
+      footer: {
+        [key: string]: unknown;
+      };
+    };
+    /** SetPageSizeOp */
+    SetPageSizeOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'set_page_size';
+      /**
+       * Size
+       * @description Free slides scale uniformly about the stage centre to fit the new size.
+       * @enum {string}
+       */
+      size: '16:9' | 'a4-landscape';
+    };
+    /** SetSlidePositioningOp */
+    SetSlidePositioningOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'set_slide_positioning';
+      /** Slideid */
+      slideId: string;
+      /**
+       * Positioning
+       * @enum {string}
+       */
+      positioning: 'flow' | 'free';
+      /**
+       * Frames
+       * @description To free: a frame per block ID (blocks in columns become top-level boxes; sizing defaults to fixed). Omit to keep every block where the renderer draws it now.
+       */
+      frames?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      } | null;
+      /**
+       * Dropshapesandlines
+       * @description To flow: delete the slide's shape and line blocks, which a stack cannot hold.
+       * @default false
+       */
+      dropShapesAndLines: boolean;
+    };
+    /** SetThemeOp */
+    SetThemeOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'set_theme';
+      /** Theme */
+      theme: {
+        [key: string]: unknown;
+      };
+    };
+    /** SetTitleOp */
+    SetTitleOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'set_title';
+      /** Title */
+      title: string;
+    };
+    /** UpdateBlockOp */
+    UpdateBlockOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'update_block';
+      /** Slideid */
+      slideId: string;
+      /** Blockid */
+      blockId: string;
+      /**
+       * Set
+       * @description Type-specific block fields to change.
+       */
+      set: {
+        [key: string]: unknown;
+      };
+    };
+    /** UpdateSlideOp */
+    UpdateSlideOp: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      op: 'update_slide';
+      /** Slideid */
+      slideId: string;
+      /**
+       * Set
+       * @description Slide fields to change: layout, accent, accentSize, overlay, align, background, notes, hidden.
+       */
+      set: {
+        [key: string]: unknown;
+      };
+    };
+    /** PresentationPreviewData */
+    PresentationPreviewData: {
+      /** Revision */
+      revision: number;
+      /** Slides */
+      slides: components['schemas']['PresentationPreviewSlide'][];
+      /** Warnings */
+      warnings?: {
+        [key: string]: unknown;
+      }[];
     };
     /** ProspectCompaniesData */
     ProspectCompaniesData: {
@@ -8788,6 +11301,29 @@ export interface components {
       /** Filename */
       filename?: string | null;
     };
+    /** PublicOrderBulkOrderRequest */
+    PublicOrderBulkOrderRequest: {
+      /** External Id */
+      external_id: string;
+      /** Associations */
+      associations?: components['schemas']['ObjectRecordAssociationMutation'][] | null;
+      /** Items */
+      items?: components['schemas']['OrderLineItemMutationRequest'][] | null;
+      /** Line Items */
+      line_items?: components['schemas']['OrderLineItemMutationRequest'][] | null;
+      /** Delivery Status */
+      delivery_status?: string | null;
+      /** Order At */
+      order_at?: string | null;
+      /** Status */
+      status?: string | null;
+      /** Currency */
+      currency?: string | null;
+      /** Company Id */
+      company_id?: string | null;
+      /** Company External Id */
+      company_external_id?: string | null;
+    };
     /** PublicProjectStatusRequest */
     PublicProjectStatusRequest: {
       /** Id */
@@ -8810,6 +11346,50 @@ export interface components {
       operator: string;
       /** Value */
       value?: unknown;
+    };
+    /** CustomCodeVersionData */
+    CustomCodeVersionData: {
+      /** Id */
+      id: string;
+      /** Function Id */
+      function_id: string;
+      /** Version */
+      version: number;
+      /** Content Sha256 */
+      content_sha256: string;
+      /** Entry */
+      entry: string;
+      /**
+       * Runtime
+       * @enum {string}
+       */
+      runtime: 'node22' | 'python312';
+      /** Timeout Seconds */
+      timeout_seconds: number;
+      /** Memory Mb */
+      memory_mb: number;
+      /** Bundle Bytes */
+      bundle_bytes: number;
+      /** Inputs */
+      inputs?: components['schemas']['CustomCodeFieldSpec'][];
+      /** Outputs */
+      outputs?: components['schemas']['CustomCodeFieldSpec'][];
+      /** Secret Names */
+      secret_names?: string[];
+      /** Permissions */
+      permissions?: string[];
+      /** Git Commit Sha */
+      git_commit_sha?: string | null;
+      /** Git Ref */
+      git_ref?: string | null;
+      /** Git Repo Url */
+      git_repo_url?: string | null;
+      /** Change Summary */
+      change_summary?: string | null;
+      /** Created At */
+      created_at?: string | null;
+      /** Created By Id */
+      created_by_id?: number | null;
     };
     /** ReportMetricMutationItem */
     ReportMetricMutationItem: {
@@ -8871,10 +11451,18 @@ export interface components {
       cc?: string[];
       /** Scheduled At */
       scheduled_at?: string | null;
+      /** Channel Id */
+      channel_id?: string | null;
+      /** From Email */
+      from_email?: string | null;
+      /** Reply To Email */
+      reply_to_email?: string | null;
       /** Provider */
       provider?: string | null;
       /** Provider Message Id */
       provider_message_id?: string | null;
+      /** History Locations */
+      history_locations?: string[];
       /**
        * Attachment Count
        * @default 0
@@ -8887,6 +11475,36 @@ export interface components {
        * @default OK
        */
       message: string;
+    };
+    /** CustomCodeAliasData */
+    CustomCodeAliasData: {
+      /** Alias */
+      alias: string;
+      /** Version */
+      version?: number | null;
+      /** Version Id */
+      version_id?: string | null;
+      /** Updated At */
+      updated_at?: string | null;
+    };
+    /**
+     * CustomCodeSecretData
+     * @description Secret metadata only.
+     *
+     *     There is deliberately no ciphertext or plaintext field: adding one would make secret
+     *     disclosure a one-line mistake in a mapper rather than a deliberate act.
+     */
+    CustomCodeSecretData: {
+      /** Name */
+      name: string;
+      /** Display Suffix */
+      display_suffix: string;
+      /** Byte Length */
+      byte_length: number;
+      /** Created At */
+      created_at?: string | null;
+      /** Updated At */
+      updated_at?: string | null;
     };
     /** ViewSubtotalCalculation */
     ViewSubtotalCalculation: {
@@ -8921,6 +11539,44 @@ export interface components {
       code: string;
       message: string;
       i18n: components['schemas']['ToastMessageI18n'];
+    };
+    /** ObjectRecordDisplayValue */
+    ObjectRecordDisplayValue: {
+      /** Type */
+      type: string;
+      /** Value */
+      value?: unknown;
+      /** Display */
+      display?: string | null;
+      /** Label */
+      label?: string | null;
+      /** Values */
+      values?: {
+        [key: string]: unknown;
+      }[];
+      /** Files */
+      files?: {
+        [key: string]: unknown;
+      }[];
+      /** Images */
+      images?: {
+        [key: string]: unknown;
+      }[];
+      /** Count */
+      count?: number | null;
+      /** Multiple */
+      multiple?: boolean | null;
+      /** Show Badge */
+      show_badge?: boolean | null;
+      /** Badge Color */
+      badge_color?: string | null;
+      /** Color */
+      color?: string | null;
+      /** Meta */
+      meta?: {
+        [key: string]: unknown;
+      };
+      table_cell?: components['schemas']['ObjectRecordTableCellPayload'] | null;
     };
     /** AssociationEdge */
     AssociationEdge: {
@@ -8959,6 +11615,35 @@ export interface components {
       meta?: {
         [key: string]: unknown;
       };
+    };
+    /** DealPipelineStageData */
+    DealPipelineStageData: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Internal Value */
+      internal_value: string;
+      /**
+       * Score
+       * @default 0
+       */
+      score: number;
+      /**
+       * Order
+       * @default 0
+       */
+      order: number;
+      /**
+       * Is Default
+       * @default false
+       */
+      is_default: boolean;
+      /**
+       * Is Hidden
+       * @default false
+       */
+      is_hidden: boolean;
     };
     /** FerryProgramEndpoint */
     FerryProgramEndpoint: {
@@ -9053,6 +11738,77 @@ export interface components {
       parentTodoId?: string | null;
       /** Sortorder */
       sortOrder?: number | null;
+      /** Archivedat */
+      archivedAt?: string | null;
+      /** Assigneeuserids */
+      assigneeUserIds?: string[];
+      /** Assigneegroupids */
+      assigneeGroupIds?: string[];
+    };
+    /** GoalOwner */
+    GoalOwner: {
+      /** Id */
+      id: number;
+      /** Label */
+      label: string;
+    };
+    /** Deck */
+    Deck: {
+      /**
+       * Schema
+       * @default sanka.deck/v1
+       * @constant
+       */
+      schema: 'sanka.deck/v1';
+      page?: components['schemas']['DeckPage'];
+      theme?: components['schemas']['DeckTheme'];
+      footer?: components['schemas']['DeckFooter'];
+      /** Slides */
+      slides: components['schemas']['Slide'][];
+    };
+    /** PresentationWarning */
+    PresentationWarning: {
+      /** Code */
+      code: string;
+      /** Path */
+      path: string;
+      /** Message */
+      message: string;
+    };
+    /** PositionJobData */
+    PositionJobData: {
+      /** Id */
+      id: string;
+      /** Display Id */
+      display_id: number;
+      /** Name */
+      name: string;
+      /** Status */
+      status: string;
+      /**
+       * Applicant Count
+       * @default 0
+       */
+      applicant_count: number;
+      /**
+       * Interview Count
+       * @default 0
+       */
+      interview_count: number;
+    };
+    /** PositionOccupantData */
+    PositionOccupantData: {
+      /** Employee Id */
+      employee_id?: string | null;
+      /** Display Name */
+      display_name?: string | null;
+      /** Profile Photo Url */
+      profile_photo_url?: string | null;
+      /**
+       * Redacted
+       * @default false
+       */
+      redacted: boolean;
     };
     /** FerryDiagramNodeData */
     FerryDiagramNodeData: {
@@ -9077,6 +11833,20 @@ export interface components {
        * @enum {string}
        */
       color: 'default' | 'brand' | 'success' | 'warning' | 'danger';
+      /** Shape */
+      shape?:
+        | (
+            | 'rectangle'
+            | 'roundedRectangle'
+            | 'square'
+            | 'circle'
+            | 'diamond'
+            | 'triangle'
+            | 'invertedTriangle'
+            | 'oval'
+            | 'cylinder'
+          )
+        | null;
     };
     /** FerryDiagramPosition */
     FerryDiagramPosition: {
@@ -9085,43 +11855,57 @@ export interface components {
       /** Y */
       y: number;
     };
-    /** ObjectRecordDisplayValue */
-    ObjectRecordDisplayValue: {
-      /** Type */
-      type: string;
-      /** Value */
-      value?: unknown;
-      /** Display */
-      display?: string | null;
-      /** Label */
-      label?: string | null;
-      /** Values */
-      values?: {
-        [key: string]: unknown;
-      }[];
-      /** Files */
-      files?: {
-        [key: string]: unknown;
-      }[];
-      /** Images */
-      images?: {
-        [key: string]: unknown;
-      }[];
-      /** Count */
-      count?: number | null;
-      /** Multiple */
-      multiple?: boolean | null;
-      /** Show Badge */
-      show_badge?: boolean | null;
-      /** Badge Color */
-      badge_color?: string | null;
-      /** Color */
-      color?: string | null;
-      /** Meta */
-      meta?: {
-        [key: string]: unknown;
-      };
-      table_cell?: components['schemas']['ObjectRecordTableCellPayload'] | null;
+    /** GoalTargetRow */
+    GoalTargetRow: {
+      owner: components['schemas']['GoalOwner'] | null;
+      /** Targets */
+      targets: (string | null)[];
+    };
+    /** GoalMonthPoint */
+    GoalMonthPoint: {
+      /**
+       * Month
+       * Format: date
+       */
+      month: string;
+      /** Actual */
+      actual: string | null;
+      /** Target */
+      target: string | null;
+    };
+    /** GoalPeriodProgress */
+    GoalPeriodProgress: {
+      /**
+       * Key
+       * @enum {string}
+       */
+      key: 'month' | 'quarter' | 'half' | 'year';
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Actual */
+      actual: string;
+      /** Target */
+      target: string | null;
+      /** Expected */
+      expected: string | null;
+    };
+    /** GoalPersonProgress */
+    GoalPersonProgress: {
+      owner: components['schemas']['GoalOwner'] | null;
+      /** Actual */
+      actual: string;
+      /** Target */
+      target: string | null;
+      /** Expected */
+      expected: string | null;
     };
     /** PublicProjectStatus */
     PublicProjectStatus: {
@@ -9191,6 +11975,103 @@ export interface components {
       created_by?: components['schemas']['WorkflowUserSummary'] | null;
       last_updated_by?: components['schemas']['WorkflowUserSummary'] | null;
       trigger_node?: components['schemas']['WorkflowTriggerNode'] | null;
+      runtime_lock?: components['schemas']['WorkflowRuntimeLockData'];
+    };
+    /** UnassignedJobData */
+    UnassignedJobData: {
+      /** Id */
+      id: string;
+      /** Display Id */
+      display_id: number;
+      /** Name */
+      name: string;
+      /** Status */
+      status: string;
+      /**
+       * Applicant Count
+       * @default 0
+       */
+      applicant_count: number;
+      /**
+       * Interview Count
+       * @default 0
+       */
+      interview_count: number;
+    };
+    /** WorkforceOrganizationSummary */
+    WorkforceOrganizationSummary: {
+      /**
+       * Positions
+       * @default 0
+       */
+      positions: number;
+      /**
+       * Planned
+       * @default 0
+       */
+      planned: number;
+      /**
+       * Ready To Hire
+       * @default 0
+       */
+      ready_to_hire: number;
+      /**
+       * Recruiting
+       * @default 0
+       */
+      recruiting: number;
+      /**
+       * Interviewing
+       * @default 0
+       */
+      interviewing: number;
+      /**
+       * Offer
+       * @default 0
+       */
+      offer: number;
+      /**
+       * Filled
+       * @default 0
+       */
+      filled: number;
+      /**
+       * Unassigned Jobs
+       * @default 0
+       */
+      unassigned_jobs: number;
+    };
+    /** SearchFilterExpression */
+    SearchFilterExpression: {
+      field: components['schemas']['FieldReference'];
+      /**
+       * Operator
+       * @enum {string}
+       */
+      operator:
+        | 'equals'
+        | 'not_equals'
+        | 'contains'
+        | 'does_not_contain'
+        | 'starts_with'
+        | 'ends_with'
+        | 'in'
+        | 'not_in'
+        | 'is_empty'
+        | 'is_not_empty'
+        | 'greater_than'
+        | 'greater_than_or_equal'
+        | 'less_than'
+        | 'less_than_or_equal'
+        | 'between'
+        | 'equal_or_after_today'
+        | 'equal_or_before_today'
+        | 'last_x_days'
+        | 'more_than_x_days';
+      /** Value */
+      value?: unknown;
+      /** Selected Label */
+      selected_label?: string | null;
     };
     /** ObjectRecordSubtotalResult */
     ObjectRecordSubtotalResult: {
@@ -9218,6 +12099,12 @@ export interface components {
        * @enum {string}
        */
       scope: 'page' | 'view';
+      /** Base Value */
+      base_value?: unknown;
+      /** Base Formatted */
+      base_formatted?: string | null;
+      /** Base Count */
+      base_count?: number | null;
     };
     /** ObjectRecordViewData */
     ObjectRecordViewData: {
@@ -9380,6 +12267,94 @@ export interface components {
       /** Updatedat */
       updatedAt?: string | null;
     };
+    /** GoalSourceOption */
+    GoalSourceOption: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Measures */
+      measures: components['schemas']['GoalMeasureOption'][];
+      /** Date Fields */
+      date_fields: components['schemas']['GoalOption'][];
+      /** Default Date Field */
+      default_date_field: string;
+      /** Has Owner */
+      has_owner: boolean;
+      /** Filter Object Type */
+      filter_object_type: string | null;
+    };
+    /** GoalTemplate */
+    GoalTemplate: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /**
+       * Metric
+       * @enum {string}
+       */
+      metric: 'deals_created' | 'invoice_revenue' | 'custom';
+      definition: components['schemas']['GoalMetricDefinition'];
+      /**
+       * Unit
+       * @enum {string}
+       */
+      unit: 'count' | 'money' | 'number';
+    };
+    /** GoalListItem */
+    GoalListItem: {
+      goal: components['schemas']['GoalData'];
+      this_month: components['schemas']['GoalPeriodProgress'];
+    };
+    /**
+     * PresentationSummaryData
+     * @description A presentation in a list: metadata only, never the deck.
+     */
+    PresentationSummaryData: {
+      /** Id */
+      id: string;
+      /** Programid */
+      programId?: string | null;
+      /**
+       * Product
+       * @enum {string}
+       */
+      product: 'sanka' | 'flow';
+      /** Title */
+      title: string;
+      /** Revision */
+      revision: number;
+      /** Slidecount */
+      slideCount: number;
+      /**
+       * Pagesize
+       * @enum {string}
+       */
+      pageSize: '16:9' | 'a4-landscape';
+      /** Themeid */
+      themeId: string;
+      /** Folderid */
+      folderId?: string | null;
+      /**
+       * Pinned
+       * @default false
+       */
+      pinned: boolean;
+      /** Archivedat */
+      archivedAt?: string | null;
+      /**
+       * Updatedvia
+       * @enum {string}
+       */
+      updatedVia: 'app' | 'api' | 'mcp' | 'system';
+      /** Createdat */
+      createdAt?: string | null;
+      /** Updatedat */
+      updatedAt?: string | null;
+      /** Apppath */
+      appPath: string;
+    };
     /** WorkflowColumn */
     WorkflowColumn: {
       /** Key */
@@ -9387,40 +12362,42 @@ export interface components {
       /** Label */
       label: string;
     };
-    /** OrderLineItemMutationRequest */
-    OrderLineItemMutationRequest: {
-      /** Line Item Id */
-      line_item_id?: string | null;
-      /** Item Id */
-      item_id?: string | null;
-      /** Item External Id */
-      item_external_id?: string | null;
-      /** Custom Item Name */
-      custom_item_name?: string | null;
-      /** Quantity */
-      quantity?: number | null;
-      /** Unit Price */
-      unit_price?: number | null;
-      /** Tax Rate */
-      tax_rate?: number | null;
-      /** Tax Type */
-      tax_type?: string | null;
-      /** Total Price */
-      total_price?: number | null;
-      /** Total Price Without Tax */
-      total_price_without_tax?: number | null;
-      /** Currency */
-      currency?: string | null;
-      /** Row Type */
-      row_type?: string | null;
-      /** Section Label */
-      section_label?: string | null;
-      /** Section Type */
-      section_type?: string | null;
-      /** Custom Fields */
-      custom_fields?: {
-        [key: string]: unknown;
-      };
+    /** PublicFlowConflict */
+    PublicFlowConflict: {
+      /** Key */
+      key: string;
+      previous: components['schemas']['PublicFlowFieldState'];
+      current: components['schemas']['PublicFlowFieldState'];
+      desired: components['schemas']['PublicFlowFieldState'];
+    };
+    /** PublicFlowFieldChange */
+    PublicFlowFieldChange: {
+      /** Key */
+      key: string;
+      /** Before */
+      before?: string | number | boolean | string[] | null;
+      /** After */
+      after?: string | number | boolean | string[] | null;
+    };
+    /** BlockParent */
+    BlockParent: {
+      /**
+       * Columnid
+       * @description A column of a `columns` block.
+       */
+      columnId: string;
+    };
+    /** PresentationPreviewSlide */
+    PresentationPreviewSlide: {
+      /** Slideid */
+      slideId: string;
+      /**
+       * Index
+       * @description 0-based position in the deck.
+       */
+      index: number;
+      image: components['schemas']['PresentationPreviewImage'];
+      fit: components['schemas']['PresentationSlideFit'];
     };
     /** ProspectCompaniesFilters */
     ProspectCompaniesFilters: {
@@ -9474,6 +12451,67 @@ export interface components {
       provider_meta?: {
         [key: string]: unknown;
       };
+    };
+    /** OrderLineItemMutationRequest */
+    OrderLineItemMutationRequest: {
+      /** Line Item Id */
+      line_item_id?: string | null;
+      /** Item Id */
+      item_id?: string | null;
+      /** Item External Id */
+      item_external_id?: string | null;
+      /** Custom Item Name */
+      custom_item_name?: string | null;
+      /** Quantity */
+      quantity?: number | null;
+      /** Unit Price */
+      unit_price?: number | null;
+      /**
+       * Prefer Default Price
+       * @description Internal import flag that bypasses customer-specific prices when the CSV does not supply a unit price.
+       * @default false
+       */
+      prefer_default_price: boolean;
+      /** Tax Rate */
+      tax_rate?: number | null;
+      /** Tax Type */
+      tax_type?: string | null;
+      /** Total Price */
+      total_price?: number | null;
+      /** Total Price Without Tax */
+      total_price_without_tax?: number | null;
+      /** Currency */
+      currency?: string | null;
+      /** Row Type */
+      row_type?: string | null;
+      /** Section Label */
+      section_label?: string | null;
+      /** Section Type */
+      section_type?: string | null;
+      /** Custom Fields */
+      custom_fields?: {
+        [key: string]: unknown;
+      };
+    };
+    /** CustomCodeFieldSpec */
+    CustomCodeFieldSpec: {
+      /** Name */
+      name: string;
+      /**
+       * Type
+       * @default string
+       * @enum {string}
+       */
+      type: 'string' | 'number' | 'boolean' | 'date' | 'datetime' | 'enum' | 'json';
+      /**
+       * Required
+       * @default false
+       */
+      required: boolean;
+      /** Label */
+      label?: string | null;
+      /** Description */
+      description?: string | null;
     };
     /** PublicInvoiceEmailAttachmentData */
     PublicInvoiceEmailAttachmentData: {
@@ -9544,6 +12582,145 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    /** DeckFooter */
+    DeckFooter: {
+      /**
+       * Pagenumbers
+       * @default true
+       */
+      pageNumbers: boolean;
+      /**
+       * Text
+       * @default
+       */
+      text: string;
+    };
+    /** DeckPage */
+    DeckPage: {
+      /**
+       * Size
+       * @default 16:9
+       * @enum {string}
+       */
+      size: '16:9' | 'a4-landscape';
+    };
+    /** DeckTheme */
+    DeckTheme: {
+      /**
+       * Id
+       * @default sanka-paper
+       * @enum {string}
+       */
+      id: 'sanka-paper' | 'ink' | 'plain';
+      /** Version */
+      version?: number | null;
+    };
+    /** Slide */
+    Slide: {
+      /** Id */
+      id?: string | null;
+      /**
+       * Positioning
+       * @description `flow` stacks blocks in the layout's body; `free` places every top-level block in its `frame` (array order is stacking order, bottom first).
+       * @default flow
+       * @enum {string}
+       */
+      positioning: 'flow' | 'free';
+      /**
+       * Layout
+       * @default none
+       * @enum {string}
+       */
+      layout: 'none' | 'accent-left' | 'accent-right' | 'accent-top' | 'accent-background';
+      /** Accent */
+      accent?: (components['schemas']['ImageAccent'] | components['schemas']['ToneAccent']) | null;
+      /**
+       * Accentsize
+       * @default m
+       * @enum {string}
+       */
+      accentSize: 's' | 'm' | 'l';
+      /**
+       * Overlay
+       * @description Shade over a background accent (accent-background only).
+       */
+      overlay?: ('dark' | 'light' | 'none') | null;
+      align?: components['schemas']['SlideAlign'];
+      /**
+       * Background
+       * @default default
+       * @enum {string}
+       */
+      background: 'default' | 'surface' | 'accent-soft' | 'inverse';
+      /** Blocks */
+      blocks?: (
+        | components['schemas']['HeadingBlock']
+        | components['schemas']['TextBlock']
+        | components['schemas']['ImageBlock']
+        | components['schemas']['TableBlock']
+        | components['schemas']['CardsBlock']
+        | components['schemas']['StatsBlock']
+        | components['schemas']['StepsBlock']
+        | components['schemas']['TimelineBlock']
+        | components['schemas']['QuoteBlock']
+        | components['schemas']['CalloutBlock']
+        | components['schemas']['DiagramBlock']
+        | components['schemas']['SankaDiagramBlock']
+        | components['schemas']['DividerBlock']
+        | components['schemas']['ColumnsBlock']
+        | components['schemas']['ShapeBlock']
+        | components['schemas']['LineBlock']
+      )[];
+      /**
+       * Notes
+       * @default
+       */
+      notes: string;
+      /**
+       * Hidden
+       * @default false
+       */
+      hidden: boolean;
+    };
+    /** WorkflowRuntimeLockData */
+    WorkflowRuntimeLockData: {
+      /**
+       * Scope
+       * @default workspace
+       * @enum {string}
+       */
+      scope: 'workspace' | 'workflow';
+      /** Workflow Id */
+      workflow_id?: string | null;
+      /**
+       * Schedule Type
+       * @default absolute
+       * @enum {string}
+       */
+      schedule_type: 'absolute' | 'monthly';
+      /**
+       * Active
+       * @default false
+       */
+      active: boolean;
+      /**
+       * Scheduled
+       * @default false
+       */
+      scheduled: boolean;
+      /** Starts At */
+      starts_at?: string | null;
+      /** Ends At */
+      ends_at?: string | null;
+      /** Monthly Start Day */
+      monthly_start_day?: number | null;
+      /** Schedule Timezone */
+      schedule_timezone?: string | null;
+      /** Reason */
+      reason?: string | null;
+      /** Updated At */
+      updated_at?: string | null;
+    };
     /** WorkflowTriggerNode */
     WorkflowTriggerNode: {
       /** Id */
@@ -9559,6 +12736,24 @@ export interface components {
     WorkflowUserSummary: {
       /** Id */
       id?: string | null;
+      /** Label */
+      label?: string | null;
+    };
+    /** FieldReference */
+    FieldReference: {
+      /** Field Id */
+      field_id: string;
+      /** Source */
+      source?:
+        | (
+            | 'standard_field'
+            | 'custom_property'
+            | 'association'
+            | 'record_display'
+            | 'formatted_id'
+            | 'system'
+          )
+        | null;
       /** Label */
       label?: string | null;
     };
@@ -9598,376 +12793,648 @@ export interface components {
       /** Model Name */
       model_name?: string | null;
     };
-    ListPublicJobPostings200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordListData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    CreatePublicJobPosting200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    GetPublicJobPosting200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    UpdatePublicJobPosting200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ArchivePublicJobPosting200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ActivatePublicJobPosting200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ListPublicApplicants200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordListData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    CreatePublicApplicant200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    GetPublicApplicant200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    UpdatePublicApplicant200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ArchivePublicApplicant200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ActivatePublicApplicant200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ListPublicInterviews200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordListData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    CreatePublicInterview200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    GetPublicInterview200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    UpdatePublicInterview200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ArchivePublicInterview200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    ActivatePublicInterview200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['ObjectRecordData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    GetPublicWorkforceOrganization200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['WorkforceOrganizationData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    /** PositionCreateRequest */
-    PositionCreateRequest: {
-      /** Title */
-      title: string;
-      /** Parent Position Id */
-      parent_position_id?: string | null;
-      /** Department */
-      department?: string | null;
-      /** Team */
-      team?: string | null;
-      /** Level */
-      level?: string | null;
-      /** Location */
-      location?: string | null;
-      /** Employment Type */
-      employment_type?: string | null;
+    /** GoalMeasureOption */
+    GoalMeasureOption: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
       /**
-       * Fte
+       * Unit
+       * @enum {string}
+       */
+      unit: 'count' | 'money' | 'number';
+    };
+    /** GoalOption */
+    GoalOption: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+    };
+    /** PublicFlowFieldState */
+    PublicFlowFieldState: {
+      /** Present */
+      present: boolean;
+      /** Value */
+      value?: string | number | boolean | string[] | null;
+    };
+    /** PresentationPreviewImage */
+    PresentationPreviewImage: {
+      /** Contenttype */
+      contentType: string;
+      /** Base64 */
+      base64: string;
+    };
+    /** PresentationSlideFit */
+    PresentationSlideFit: {
+      /**
+       * Scale
        * @default 1
        */
-      fte: number;
-      /** Target Start Date */
-      target_start_date?: string | null;
+      scale: number;
+      /** @description Set when content does not fit even at the theme's minimum. */
+      overflow?: components['schemas']['PresentationFitOverflow'] | null;
       /**
-       * Planning Status
-       * @default draft
+       * Frames
+       * @description Free slides: each box's own fit scale and overflow.
+       */
+      frames?: components['schemas']['PresentationFrameFit'][] | null;
+    };
+    /** CalloutBlock */
+    CalloutBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
        * @enum {string}
        */
-      planning_status: 'draft' | 'approved' | 'cancelled';
-      /** Job Id */
-      job_id?: string | null;
-      /** Employee Id */
-      employee_id?: string | null;
-    };
-    CreatePublicWorkforcePosition200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['WorkforcePositionData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    /** PositionUpdateRequest */
-    PositionUpdateRequest: {
-      /** Expected Version */
-      expected_version: number;
-      /** Title */
-      title?: string | null;
-      /** Parent Position Id */
-      parent_position_id?: string | null;
-      /** Department */
-      department?: string | null;
-      /** Team */
-      team?: string | null;
-      /** Level */
-      level?: string | null;
-      /** Location */
-      location?: string | null;
-      /** Employment Type */
-      employment_type?: string | null;
-      /** Fte */
-      fte?: number | null;
-      /** Target Start Date */
-      target_start_date?: string | null;
-      /** Planning Status */
-      planning_status?: ('draft' | 'approved' | 'cancelled') | null;
-      /** Job Id */
-      job_id?: string | null;
-      /** Employee Id */
-      employee_id?: string | null;
-    };
-    UpdatePublicWorkforcePosition200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['WorkforcePositionData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    /** PositionJobRequest */
-    PositionJobRequest: {
-      /** Expected Version */
-      expected_version: number;
-      /** Job Id */
-      job_id: string | null;
-    };
-    SetPublicWorkforcePositionJob200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['WorkforcePositionData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    /** PositionOccupantRequest */
-    PositionOccupantRequest: {
-      /** Expected Version */
-      expected_version: number;
-      /** Employee Id */
-      employee_id: string | null;
-      /** Source Applicant Id */
-      source_applicant_id?: string | null;
-    };
-    SetPublicWorkforcePositionOccupant200Envelope: {
-      /** @constant */
-      success: true;
-      data: components['schemas']['WorkforcePositionData'];
-      meta: components['schemas']['EnvelopeMeta'];
-    };
-    /** WorkforceOrganizationData */
-    WorkforceOrganizationData: {
-      /**
-       * Can Manage Occupants
-       * @default false
-       */
-      can_manage_occupants: boolean;
-      /** Nodes */
-      nodes?: components['schemas']['WorkforcePositionData'][];
-      /** Unassigned Jobs */
-      unassigned_jobs?: components['schemas']['UnassignedJobData'][];
-      summary?: components['schemas']['WorkforceOrganizationSummary'];
-    };
-    /** WorkforcePositionData */
-    WorkforcePositionData: {
+      type: 'callout';
       /** Id */
-      id: string;
-      /** Display Id */
-      display_id: number;
-      /** Parent Position Id */
-      parent_position_id?: string | null;
-      /** Title */
-      title: string;
-      /** Department */
-      department?: string | null;
-      /** Team */
-      team?: string | null;
-      /** Level */
-      level?: string | null;
-      /** Location */
-      location?: string | null;
-      /** Employment Type */
-      employment_type?: string | null;
+      id?: string | null;
       /**
-       * Fte
+       * Tone
+       * @default note
+       * @enum {string}
+       */
+      tone: 'note' | 'takeaway' | 'warning';
+      /** Markdown */
+      markdown: string;
+      /**
+       * Fontsize
+       * @description Main text size in stage px (free slides only); 1 px = 0.75 pt.
+       */
+      fontSize?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** CardsBlock */
+    CardsBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'cards';
+      /** Id */
+      id?: string | null;
+      /** Items */
+      items: components['schemas']['CardItem'][];
+      /** Columns */
+      columns?: ('auto' | 2 | 3 | 4) | null;
+      /** Style */
+      style?: ('outline' | 'filled' | 'plain') | null;
+      /**
+       * Textscale
+       * @description Multiplier on the block's whole type scale (free slides only).
+       */
+      textScale?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /**
+     * ColumnsBlock
+     * @description Two or three side-by-side stacks of blocks; widths are twelfths and sum to 12.
+     */
+    ColumnsBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'columns';
+      /** Id */
+      id?: string | null;
+      /** Columns */
+      columns: components['schemas']['Column'][];
+    };
+    /** DiagramBlock */
+    DiagramBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'diagram';
+      /** Id */
+      id?: string | null;
+      /** Mermaid */
+      mermaid: string;
+      /**
+       * Alt
+       * @default
+       */
+      alt: string;
+      /** Caption */
+      caption?: string | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** DividerBlock */
+    DividerBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'divider';
+      /** Id */
+      id?: string | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** HeadingBlock */
+    HeadingBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'heading';
+      /** Id */
+      id?: string | null;
+      /**
+       * Level
+       * @default 1
+       * @enum {integer}
+       */
+      level: 1 | 2 | 3;
+      /** Text */
+      text: string;
+      /** Kicker */
+      kicker?: string | null;
+      /**
+       * Fontsize
+       * @description Main text size in stage px (free slides only); 1 px = 0.75 pt.
+       */
+      fontSize?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** ImageAccent */
+    ImageAccent: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'image';
+      /** Assetid */
+      assetId: string;
+      /**
+       * Fit
+       * @default cover
+       * @enum {string}
+       */
+      fit: 'cover' | 'contain';
+      focus?: components['schemas']['Focus'] | null;
+      /**
+       * Alt
+       * @default
+       */
+      alt: string;
+    };
+    /** ImageBlock */
+    ImageBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'image';
+      /** Id */
+      id?: string | null;
+      /** Assetid */
+      assetId: string;
+      /**
+       * Alt
+       * @default
+       */
+      alt: string;
+      /** Caption */
+      caption?: string | null;
+      /** Fit */
+      fit?: ('cover' | 'contain') | null;
+      focus?: components['schemas']['Focus'] | null;
+      /** Aspect */
+      aspect?: ('auto' | '16:9' | '4:3' | '1:1' | '3:4') | null;
+      /** Rounded */
+      rounded?: boolean | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /**
+     * LineBlock
+     * @description A straight line or arrow between two stage points (free slides only).
+     */
+    LineBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'line';
+      /** Id */
+      id?: string | null;
+      from: components['schemas']['Point'];
+      to: components['schemas']['Point'];
+      stroke: components['schemas']['StrokeStyle'];
+      /** Startarrow */
+      startArrow?: boolean | null;
+      /** Endarrow */
+      endArrow?: boolean | null;
+    };
+    /** QuoteBlock */
+    QuoteBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'quote';
+      /** Id */
+      id?: string | null;
+      /** Text */
+      text: string;
+      /** Attribution */
+      attribution?: string | null;
+      /**
+       * Fontsize
+       * @description Main text size in stage px (free slides only); 1 px = 0.75 pt.
+       */
+      fontSize?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /**
+     * SankaDiagramBlock
+     * @description A saved Sanka diagram. Every view shows its latest revision as an image, so edits to
+     *     the diagram appear in the deck, its slideshow, share links and new exports.
+     */
+    SankaDiagramBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'sankaDiagram';
+      /** Id */
+      id?: string | null;
+      /**
+       * Diagramid
+       * @description ID of a Sanka diagram in the same workspace.
+       */
+      diagramId: string;
+      /**
+       * Alt
+       * @default
+       */
+      alt: string;
+      /** Caption */
+      caption?: string | null;
+      /**
+       * Fit
+       * @description How the image fills its box; `contain` (the default) or `cover`.
+       */
+      fit?: ('contain' | 'cover') | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /**
+     * ShapeBlock
+     * @description A filled theme-colored shape with optional text (free slides only).
+     */
+    ShapeBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'shape';
+      /** Id */
+      id?: string | null;
+      /**
+       * Shape
+       * @enum {string}
+       */
+      shape: 'rect' | 'roundRect' | 'ellipse' | 'triangle' | 'rightArrow';
+      /**
+       * Fill
+       * @description Theme tone; defaults to accent-soft.
+       */
+      fill?: ('accent' | 'accent-soft' | 'surface' | 'inverse' | 'background' | 'none') | null;
+      stroke?: components['schemas']['StrokeStyle'] | null;
+      /**
+       * Text
+       * @description Slide Markdown (block subset).
+       */
+      text?: string | null;
+      /**
+       * Textalign
+       * @description Defaults to center.
+       */
+      textAlign?: ('start' | 'center' | 'end') | null;
+      /**
+       * Fontsize
+       * @description Main text size in stage px (free slides only); 1 px = 0.75 pt.
+       */
+      fontSize?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** SlideAlign */
+    SlideAlign: {
+      /**
+       * X
+       * @default start
+       * @enum {string}
+       */
+      x: 'start' | 'center';
+      /**
+       * Y
+       * @default start
+       * @enum {string}
+       */
+      y: 'start' | 'center' | 'end';
+    };
+    /** StatsBlock */
+    StatsBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'stats';
+      /** Id */
+      id?: string | null;
+      /** Items */
+      items: components['schemas']['StatItem'][];
+      /**
+       * Textscale
+       * @description Multiplier on the block's whole type scale (free slides only).
+       */
+      textScale?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** StepsBlock */
+    StepsBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'steps';
+      /** Id */
+      id?: string | null;
+      /** Items */
+      items: components['schemas']['StepItem'][];
+      /** Direction */
+      direction?: ('horizontal' | 'vertical') | null;
+      /**
+       * Textscale
+       * @description Multiplier on the block's whole type scale (free slides only).
+       */
+      textScale?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** TableBlock */
+    TableBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'table';
+      /** Id */
+      id?: string | null;
+      /** Columns */
+      columns: components['schemas']['TableColumn'][];
+      /**
+       * Header
+       * @default true
+       */
+      header: boolean;
+      /** Rows */
+      rows: string[][];
+      /** Emphasizefirstcolumn */
+      emphasizeFirstColumn?: boolean | null;
+      /**
+       * Textscale
+       * @description Multiplier on the block's whole type scale (free slides only).
+       */
+      textScale?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** TextBlock */
+    TextBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'text';
+      /** Id */
+      id?: string | null;
+      /** Markdown */
+      markdown: string;
+      /** Size */
+      size?: ('s' | 'm' | 'l') | null;
+      /** Tone */
+      tone?: ('default' | 'muted') | null;
+      /**
+       * Fontsize
+       * @description Main text size in stage px (free slides only); 1 px = 0.75 pt.
+       */
+      fontSize?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** TimelineBlock */
+    TimelineBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'timeline';
+      /** Id */
+      id?: string | null;
+      /** Items */
+      items: components['schemas']['TimelineItem'][];
+      /** Direction */
+      direction?: ('horizontal' | 'vertical') | null;
+      /**
+       * Textscale
+       * @description Multiplier on the block's whole type scale (free slides only).
+       */
+      textScale?: number | null;
+      frame?: components['schemas']['Frame'] | null;
+    };
+    /** ToneAccent */
+    ToneAccent: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'tone';
+      /**
+       * Tone
+       * @enum {string}
+       */
+      tone: 'accent' | 'accent-soft' | 'inverse' | 'surface';
+    };
+    /** PresentationFitOverflow */
+    PresentationFitOverflow: {
+      /** Blockids */
+      blockIds?: string[];
+      /**
+       * Overflowpx
+       * @default 0
+       */
+      overflowPx: number;
+    };
+    /** PresentationFrameFit */
+    PresentationFrameFit: {
+      /** Blockid */
+      blockId: string;
+      /**
+       * Scale
        * @default 1
        */
-      fte: number;
-      /** Target Start Date */
-      target_start_date?: string | null;
+      scale: number;
       /**
-       * Planning Status
+       * Overflowpx
+       * @default 0
+       */
+      overflowPx: number;
+    };
+    /**
+     * Frame
+     * @description Where a block sits on a free slide, in stage px of the deck's page size.
+     */
+    Frame: {
+      /**
+       * X
+       * @description Left edge of the unrotated box.
+       */
+      x: number;
+      /**
+       * Y
+       * @description Top edge of the unrotated box.
+       */
+      y: number;
+      /** W */
+      w: number;
+      /**
+       * H
+       * @description Box height; for `sizing: auto` the last measured height.
+       */
+      h: number;
+      /**
+       * Sizing
+       * @description `fixed`: the box is `h` tall and its content shrinks to fit. `auto`: the box grows with its content (text-bearing blocks only). Defaults to auto for text-bearing blocks and fixed for the others.
+       */
+      sizing?: ('fixed' | 'auto') | null;
+      /**
+       * Anchor
+       * @description Where content sits in a fixed box; top (middle for shapes).
+       */
+      anchor?: ('top' | 'middle' | 'bottom') | null;
+      /**
+       * Rotation
+       * @description Clockwise degrees about the box centre; not on tables.
+       */
+      rotation?: number | null;
+    };
+    /** CardItem */
+    CardItem: {
+      /** Id */
+      id?: string | null;
+      icon?: components['schemas']['IconRef'] | null;
+      /** Title */
+      title: string;
+      /** Body */
+      body?: string | null;
+      /** Emphasis */
+      emphasis?: boolean | null;
+    };
+    /** Column */
+    Column: {
+      /** Id */
+      id?: string | null;
+      /** Width */
+      width: number;
+      /** Blocks */
+      blocks?: (
+        | components['schemas']['HeadingBlock']
+        | components['schemas']['TextBlock']
+        | components['schemas']['ImageBlock']
+        | components['schemas']['TableBlock']
+        | components['schemas']['CardsBlock']
+        | components['schemas']['StatsBlock']
+        | components['schemas']['StepsBlock']
+        | components['schemas']['TimelineBlock']
+        | components['schemas']['QuoteBlock']
+        | components['schemas']['CalloutBlock']
+        | components['schemas']['DiagramBlock']
+        | components['schemas']['SankaDiagramBlock']
+        | components['schemas']['DividerBlock']
+      )[];
+    };
+    /** Focus */
+    Focus: {
+      /** X */
+      x: number;
+      /** Y */
+      y: number;
+    };
+    /** Point */
+    Point: {
+      /** X */
+      x: number;
+      /** Y */
+      y: number;
+    };
+    /** StrokeStyle */
+    StrokeStyle: {
+      /**
+       * Tone
        * @enum {string}
        */
-      planning_status: 'draft' | 'approved' | 'cancelled';
+      tone: 'border' | 'line' | 'accent' | 'text' | 'none';
       /**
-       * Staffing Phase
-       * @enum {string}
+       * Width
+       * @default 1
        */
-      staffing_phase: 'planned' | 'ready_to_hire' | 'recruiting' | 'interviewing' | 'offer' | 'filled';
-      /** Version */
-      version: number;
-      occupant?: components['schemas']['PositionOccupantData'] | null;
-      job?: components['schemas']['PositionJobData'] | null;
+      width: number;
+      /** Dash */
+      dash?: ('solid' | 'dash' | 'dot') | null;
     };
-    /** UnassignedJobData */
-    UnassignedJobData: {
+    /** StatItem */
+    StatItem: {
       /** Id */
-      id: string;
-      /** Display Id */
-      display_id: number;
-      /** Name */
-      name: string;
-      /** Status */
-      status: string;
-      /**
-       * Applicant Count
-       * @default 0
-       */
-      applicant_count: number;
-      /**
-       * Interview Count
-       * @default 0
-       */
-      interview_count: number;
+      id?: string | null;
+      /** Value */
+      value: string;
+      /** Label */
+      label: string;
+      /** Detail */
+      detail?: string | null;
     };
-    /** WorkforceOrganizationSummary */
-    WorkforceOrganizationSummary: {
-      /**
-       * Positions
-       * @default 0
-       */
-      positions: number;
-      /**
-       * Planned
-       * @default 0
-       */
-      planned: number;
-      /**
-       * Ready To Hire
-       * @default 0
-       */
-      ready_to_hire: number;
-      /**
-       * Recruiting
-       * @default 0
-       */
-      recruiting: number;
-      /**
-       * Interviewing
-       * @default 0
-       */
-      interviewing: number;
-      /**
-       * Offer
-       * @default 0
-       */
-      offer: number;
-      /**
-       * Filled
-       * @default 0
-       */
-      filled: number;
-      /**
-       * Unassigned Jobs
-       * @default 0
-       */
-      unassigned_jobs: number;
-    };
-    /** PositionOccupantData */
-    PositionOccupantData: {
-      /** Employee Id */
-      employee_id?: string | null;
-      /** Display Name */
-      display_name?: string | null;
-      /** Profile Photo Url */
-      profile_photo_url?: string | null;
-      /**
-       * Redacted
-       * @default false
-       */
-      redacted: boolean;
-    };
-    /** PositionJobData */
-    PositionJobData: {
+    /** StepItem */
+    StepItem: {
       /** Id */
-      id: string;
-      /** Display Id */
-      display_id: number;
-      /** Name */
+      id?: string | null;
+      /** Title */
+      title: string;
+      /** Body */
+      body?: string | null;
+    };
+    /** TableColumn */
+    TableColumn: {
+      /** Align */
+      align?: ('start' | 'center' | 'end') | null;
+      /** Width */
+      width?: number | null;
+    };
+    /** TimelineItem */
+    TimelineItem: {
+      /** Id */
+      id?: string | null;
+      /** Date */
+      date: string;
+      /** Title */
+      title: string;
+      /** Body */
+      body?: string | null;
+      /** Emphasis */
+      emphasis?: boolean | null;
+    };
+    /** IconRef */
+    IconRef: {
+      /**
+       * Set
+       * @default lucide
+       * @constant
+       */
+      set: 'lucide';
+      /**
+       * Name
+       * @description A lucide icon name from the catalog's `icons` list.
+       */
       name: string;
-      /** Status */
-      status: string;
-      /**
-       * Applicant Count
-       * @default 0
-       */
-      applicant_count: number;
-      /**
-       * Interview Count
-       * @default 0
-       */
-      interview_count: number;
     };
   };
   responses: {
@@ -10329,9 +13796,7 @@ export interface operations {
   };
   approve_approval_request_api_v2_public_approval_requests__history_id__approve_post: {
     parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
+      query?: never;
       header?: {
         'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
       };
@@ -10359,9 +13824,7 @@ export interface operations {
   };
   reject_approval_request_api_v2_public_approval_requests__history_id__reject_post: {
     parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
+      query?: never;
       header?: {
         'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
       };
@@ -10380,6 +13843,34 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RejectApprovalRequestApiV2PublicApprovalRequestsHistoryIdRejectPost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  withdraw_approval_request_api_v2_public_approval_requests__history_id__withdraw_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        history_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WithdrawApprovalRequestApiV2PublicApprovalRequestsHistoryIdWithdrawPost200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -10488,6 +13979,7 @@ export interface operations {
   list_public_attendance_records_api_v2_public_attendance_records_get: {
     parameters: {
       query?: {
+        task_id?: string | null;
         usage_status?: string | null;
         workspace_id?: string | null;
         view_id?: string | null;
@@ -10681,256 +14173,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ListPublicBuyOffersApiV2PublicBuyOffersGet200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  ingest_clay_signal_api_v2_lookout_connectors_clay_signals_post: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['LookoutSignalRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IngestClaySignalApiV2LookoutConnectorsClaySignalsPost200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  ingest_provider_signal_api_v2_lookout_connectors__provider__signals_post: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['LookoutSignalRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IngestProviderSignalApiV2LookoutConnectorsProviderSignalsPost200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  list_provider_actions_api_v2_lookout_ad_actions_get: {
-    parameters: {
-      query?: {
-        provider?: string | null;
-        status?: string | null;
-        run_id?: string | null;
-        limit?: number;
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListProviderActionsApiV2LookoutAdActionsGet200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  list_provider_actions_api_v2_lookout_provider_actions_get: {
-    parameters: {
-      query?: {
-        provider?: string | null;
-        status?: string | null;
-        run_id?: string | null;
-        limit?: number;
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListProviderActionsApiV2LookoutProviderActionsGet200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  claim_provider_action_api_v2_lookout_ad_actions__action_id__claim_post: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        action_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ClaimProviderActionApiV2LookoutAdActionsActionIdClaimPost200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  claim_provider_action_api_v2_lookout_provider_actions__action_id__claim_post: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        action_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ClaimProviderActionApiV2LookoutProviderActionsActionIdClaimPost200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  complete_provider_action_api_v2_lookout_ad_actions__action_id__complete_post: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        action_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['LookoutProviderActionCompleteRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CompleteProviderActionApiV2LookoutAdActionsActionIdCompletePost200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  complete_provider_action_api_v2_lookout_provider_actions__action_id__complete_post: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        action_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['LookoutProviderActionCompleteRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CompleteProviderActionApiV2LookoutProviderActionsActionIdCompletePost200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -11632,6 +14874,347 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
+  list_public_functions_api_v2_public_code_functions_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicFunctionsApiV2PublicCodeFunctionsGet200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_function_api_v2_public_code_functions_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomCodeFunctionCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicFunctionApiV2PublicCodeFunctionsPost201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_function_api_v2_public_code_functions__function_ref__get: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicFunctionApiV2PublicCodeFunctionsFunctionRefGet200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_function_api_v2_public_code_functions__function_ref__patch: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomCodeFunctionUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicFunctionApiV2PublicCodeFunctionsFunctionRefPatch200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_versions_api_v2_public_code_functions__function_ref__versions_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicVersionsApiV2PublicCodeFunctionsFunctionRefVersionsGet200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  push_public_version_api_v2_public_code_functions__function_ref__versions_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomCodeVersionCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PushPublicVersionApiV2PublicCodeFunctionsFunctionRefVersionsPost201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  download_public_version_bundle_api_v2_public_code_functions__function_ref__versions__version__bundle_get: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+        version: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  set_public_alias_api_v2_public_code_functions__function_ref__aliases__alias__put: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+        alias: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomCodeAliasUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetPublicAliasApiV2PublicCodeFunctionsFunctionRefAliasesAliasPut200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_secrets_api_v2_public_code_functions__function_ref__secrets_get: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicSecretsApiV2PublicCodeFunctionsFunctionRefSecretsGet200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  set_public_secret_api_v2_public_code_functions__function_ref__secrets__name__put: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomCodeSecretSetRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetPublicSecretApiV2PublicCodeFunctionsFunctionRefSecretsNamePut200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  delete_public_secret_api_v2_public_code_functions__function_ref__secrets__name__delete: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        function_ref: string;
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeletePublicSecretApiV2PublicCodeFunctionsFunctionRefSecretsNameDelete200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
   list_public_custom_object_records_api_v2_public_custom_objects__custom_object_id__records_get: {
     parameters: {
       query?: {
@@ -11974,6 +15557,259 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
+  list_public_goals: {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicGoals200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_goal: {
+    parameters: {
+      query?: {
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicGoal201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_goal_metrics: {
+    parameters: {
+      query?: {
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicGoalMetrics200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_goal: {
+    parameters: {
+      query?: {
+        fiscal_year?: number | null;
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicGoal200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  delete_public_goal: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeletePublicGoal200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_goal: {
+    parameters: {
+      query?: {
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicGoal200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  set_public_goal_targets: {
+    parameters: {
+      query?: {
+        fiscal_year?: number | null;
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalTargetsSaveRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetPublicGoalTargets200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_goal_progress: {
+    parameters: {
+      query?: {
+        subject?: string;
+        range?: 'fiscal_year' | 'last_12_months';
+        fiscal_year?: number | null;
+        people_period?: ('month' | 'quarter' | 'half' | 'year') | null;
+        language?: string | null;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        goal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicGoalProgress200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
   list_public_deals_api_v2_public_deals_get: {
     parameters: {
       query?: {
@@ -12069,6 +15905,70 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ListPublicDealPipelinesApiV2PublicDealsPipelinesGet200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_deal_pipeline_api_v2_public_deals_pipelines_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DealPipelineCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicDealPipelineApiV2PublicDealsPipelinesPost201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_deal_pipeline_api_v2_public_deals_pipelines__pipeline_id__patch: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        pipeline_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DealPipelineUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicDealPipelineApiV2PublicDealsPipelinesPipelineIdPatch200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -12964,14 +16864,13 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
-  list_public_export_jobs_compat_api_v2_public_exports_get: {
+  list_public_export_jobs_api_v2_public_exports_get: {
     parameters: {
       query?: {
         object_type?: string | null;
         page?: number;
         limit?: number;
         search_query?: string | null;
-        q?: string | null;
         workspace_id?: string | null;
       };
       header?: {
@@ -12989,7 +16888,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ListPublicExportJobsCompatApiV2PublicExportsGet200Envelope'];
+          'application/json': components['schemas']['ListPublicExportJobsApiV2PublicExportsGet200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -12997,7 +16896,7 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
-  create_public_export_job_compat_api_v2_public_exports_post: {
+  create_public_export_job_api_v2_public_exports_post: {
     parameters: {
       query?: {
         workspace_id?: string | null;
@@ -13021,7 +16920,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['CreatePublicExportJobCompatApiV2PublicExportsPost200Envelope'];
+          'application/json': components['schemas']['CreatePublicExportJobApiV2PublicExportsPost200Envelope'];
         };
       };
       400: components['responses']['ErrorResponse'];
@@ -13237,6 +17136,907 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DeletePublicFerryDiagramApiV2PublicFerryDiagramsDiagramIdDelete200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_presentation_catalog: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicPresentationCatalog200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_program_presentations: {
+    parameters: {
+      query?: {
+        /** @description Only presentations in this Docs folder. */
+        folder_id?: string | null;
+        /** @description `nextCursor` from the previous page. */
+        cursor?: string | null;
+        limit?: number;
+        include_archived?: boolean;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicProgramPresentations200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_program_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicProgramPresentation201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_program_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicProgramPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  replace_public_program_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationReplaceRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReplacePublicProgramPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_program_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicProgramPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  upload_public_program_presentation_image: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_upload_public_program_presentation_image'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UploadPublicProgramPresentationImage201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  import_public_program_presentation_image: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationImageImportRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportPublicProgramPresentationImage201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  import_public_program_presentation_diagram_image: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationDiagramImageRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportPublicProgramPresentationDiagramImage201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  preview_public_program_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationPreviewRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewPublicProgramPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_program_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'Idempotency-Key'?: string | null;
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationExportRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicProgramPresentationExport202Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_program_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+        export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicProgramPresentationExport200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  download_public_program_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+        export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation': string;
+          'application/pdf': string;
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  cancel_public_program_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        program_id: string;
+        presentation_id: string;
+        export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CancelPublicProgramPresentationExport200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_presentations: {
+    parameters: {
+      query?: {
+        /** @description Only presentations in this Docs folder. */
+        folder_id?: string | null;
+        /** @description `nextCursor` from the previous page. */
+        cursor?: string | null;
+        limit?: number;
+        include_archived?: boolean;
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicPresentations200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicPresentation201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  replace_public_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationReplaceRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReplacePublicPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  upload_public_presentation_image: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_upload_public_presentation_image'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UploadPublicPresentationImage201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  import_public_presentation_image: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationImageImportRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportPublicPresentationImage201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  import_public_presentation_diagram_image: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationDiagramImageRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportPublicPresentationDiagramImage201Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  preview_public_presentation: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationPreviewRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewPublicPresentation200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'Idempotency-Key'?: string | null;
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresentationExportRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicPresentationExport202Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+        export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicPresentationExport200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  download_public_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+        export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation': string;
+          'application/pdf': string;
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  cancel_public_presentation_export: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        presentation_id: string;
+        export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CancelPublicPresentationExport200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -14753,14 +19553,13 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
-  list_public_import_jobs_compat_api_v2_public_imports_get: {
+  list_public_import_jobs_api_v2_public_imports_get: {
     parameters: {
       query?: {
         object_type?: string | null;
         page?: number;
         limit?: number;
         search_query?: string | null;
-        q?: string | null;
         workspace_id?: string | null;
       };
       header?: {
@@ -14778,14 +19577,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ListPublicImportJobsCompatApiV2PublicImportsGet200Envelope'];
+          'application/json': components['schemas']['ListPublicImportJobsApiV2PublicImportsGet200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
       422: components['responses']['ErrorResponse'];
     };
   };
-  create_public_import_job_compat_api_v2_public_imports_post: {
+  create_public_import_job_api_v2_public_imports_post: {
     parameters: {
       query?: {
         workspace_id?: string | null;
@@ -14809,14 +19608,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['CreatePublicImportJobCompatApiV2PublicImportsPost200Envelope'];
+          'application/json': components['schemas']['CreatePublicImportJobApiV2PublicImportsPost200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
       422: components['responses']['ErrorResponse'];
     };
   };
-  get_public_import_job_compat_api_v2_public_imports__job_id__get: {
+  get_public_import_job_api_v2_public_imports__job_id__get: {
     parameters: {
       query?: {
         workspace_id?: string | null;
@@ -14838,14 +19637,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['GetPublicImportJobCompatApiV2PublicImportsJobIdGet200Envelope'];
+          'application/json': components['schemas']['GetPublicImportJobApiV2PublicImportsJobIdGet200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
       422: components['responses']['ErrorResponse'];
     };
   };
-  cancel_public_import_job_compat_api_v2_public_imports__job_id__cancel_post: {
+  cancel_public_import_job_api_v2_public_imports__job_id__cancel_post: {
     parameters: {
       query?: {
         workspace_id?: string | null;
@@ -14867,7 +19666,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['CancelPublicImportJobCompatApiV2PublicImportsJobIdCancelPost200Envelope'];
+          'application/json': components['schemas']['CancelPublicImportJobApiV2PublicImportsJobIdCancelPost200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -15801,7 +20600,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['OrderBulkCreateRequest'];
+        'application/json': components['schemas']['PublicOrderBulkCreateRequest'];
       };
     };
     responses: {
@@ -17526,6 +22325,582 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
+  list_public_job_postings: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+        search?: string | null;
+        language?: string | null;
+        status?: string | null;
+        usage_status?: string | null;
+        filters?: string | null;
+        page?: number;
+        limit?: number | null;
+        sort?: string | null;
+        created_at_from?: string | null;
+        created_at_to?: string | null;
+        updated_at_from?: string | null;
+        updated_at_to?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+        'X-Language'?: string | null;
+        'Accept-Language'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicJobPostings200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_job_posting: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObjectRecordCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicJobPosting200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_job_posting: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicJobPosting200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_job_posting: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObjectRecordUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicJobPosting200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  archive_public_job_posting: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ArchivePublicJobPosting200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  activate_public_job_posting: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivatePublicJobPosting200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_applicants: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+        search?: string | null;
+        language?: string | null;
+        status?: string | null;
+        usage_status?: string | null;
+        filters?: string | null;
+        page?: number;
+        limit?: number | null;
+        sort?: string | null;
+        created_at_from?: string | null;
+        created_at_to?: string | null;
+        updated_at_from?: string | null;
+        updated_at_to?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+        'X-Language'?: string | null;
+        'Accept-Language'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicApplicants200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_applicant: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObjectRecordCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicApplicant200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_applicant: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicApplicant200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_applicant: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObjectRecordUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicApplicant200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  archive_public_applicant: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ArchivePublicApplicant200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  activate_public_applicant: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivatePublicApplicant200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  list_public_interviews: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+        search?: string | null;
+        language?: string | null;
+        status?: string | null;
+        usage_status?: string | null;
+        filters?: string | null;
+        page?: number;
+        limit?: number | null;
+        sort?: string | null;
+        created_at_from?: string | null;
+        created_at_to?: string | null;
+        updated_at_from?: string | null;
+        updated_at_to?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+        'X-Language'?: string | null;
+        'Accept-Language'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPublicInterviews200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_interview: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObjectRecordCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicInterview200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_interview: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicInterview200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_interview: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObjectRecordUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicInterview200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  archive_public_interview: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ArchivePublicInterview200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  activate_public_interview: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        record_ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivatePublicInterview200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
   list_public_approval_rules_api_v2_public_approval_rules_get: {
     parameters: {
       query?: {
@@ -18941,6 +24316,134 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
+  plan_public_workflow_template_api_v2_public_workflows_templates_plan_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PublicFlowTemplatePlanRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlanPublicWorkflowTemplateApiV2PublicWorkflowsTemplatesPlanPost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  use_public_workflow_template_api_v2_public_workflows_templates_use_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PublicFlowTemplateUseRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UsePublicWorkflowTemplateApiV2PublicWorkflowsTemplatesUsePost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_workflow_flow_api_v2_public_workflows__workflow_id__flow_get: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        workflow_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicWorkflowFlowApiV2PublicWorkflowsWorkflowIdFlowGet200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  construct_public_workflow_flow_api_v2_public_workflows__workflow_id__flow_construct_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        workflow_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PublicFlowConstructRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConstructPublicWorkflowFlowApiV2PublicWorkflowsWorkflowIdFlowConstructPost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
   list_public_workflows_api_v2_public_workflows_get: {
     parameters: {
       query?: {
@@ -18948,7 +24451,6 @@ export interface operations {
         limit?: number;
         q?: string | null;
         status?: string | null;
-        include_lookout?: boolean;
         workspace_id?: string | null;
       };
       header?: {
@@ -19131,6 +24633,163 @@ export interface operations {
       };
       401: components['responses']['ErrorResponse'];
       403: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  get_public_workforce_organization: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetPublicWorkforceOrganization200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  create_public_workforce_position: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PositionCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatePublicWorkforcePosition200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  update_public_workforce_position: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        position_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PositionUpdateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdatePublicWorkforcePosition200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  set_public_workforce_position_job: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        position_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PositionJobRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetPublicWorkforcePositionJob200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  set_public_workforce_position_occupant: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path: {
+        position_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PositionOccupantRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetPublicWorkforcePositionOccupant200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
       422: components['responses']['ErrorResponse'];
     };
   };
@@ -19351,6 +25010,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PreviewPublicMoneyforwardInvoiceExportApiV2PublicInvoicesExportsMoneyforwardPreviewPost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  preview_public_quickbooks_invoice_export_api_v2_public_invoices_exports_quickbooks_online_preview_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewPublicQuickbooksInvoiceExportApiV2PublicInvoicesExportsQuickbooksOnlinePreviewPost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  preview_public_quickbooks_bill_export_api_v2_public_bills_exports_quickbooks_online_preview_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewPublicQuickbooksBillExportApiV2PublicBillsExportsQuickbooksOnlinePreviewPost200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];
@@ -19653,6 +25378,72 @@ export interface operations {
       422: components['responses']['ErrorResponse'];
     };
   };
+  start_public_quickbooks_invoice_export_api_v2_public_invoices_exports_quickbooks_online_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StartPublicQuickbooksInvoiceExportApiV2PublicInvoicesExportsQuickbooksOnlinePost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
+  start_public_quickbooks_bill_export_api_v2_public_bills_exports_quickbooks_online_post: {
+    parameters: {
+      query?: {
+        workspace_id?: string | null;
+      };
+      header?: {
+        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'x-ctx-id': components['headers']['XCtxId'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StartPublicQuickbooksBillExportApiV2PublicBillsExportsQuickbooksOnlinePost200Envelope'];
+        };
+      };
+      401: components['responses']['ErrorResponse'];
+      422: components['responses']['ErrorResponse'];
+    };
+  };
   start_public_hubspot_estimate_draft_api_v2_public_estimates_drafts_hubspot_post: {
     parameters: {
       query?: {
@@ -19780,739 +25571,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['WritebackPublicSalesforceQuoteReadinessApiV2PublicCpqQuoteReadinessSalesforceWritebackPost200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  list_public_job_postings: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-        search?: string | null;
-        language?: string | null;
-        status?: string | null;
-        usage_status?: string | null;
-        filters?: string | null;
-        page?: number;
-        limit?: number | null;
-        sort?: string | null;
-        created_at_from?: string | null;
-        created_at_to?: string | null;
-        updated_at_from?: string | null;
-        updated_at_to?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-        'X-Language'?: string | null;
-        'Accept-Language'?: string | null;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListPublicJobPostings200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  create_public_job_posting: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObjectRecordCreateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CreatePublicJobPosting200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  get_public_job_posting: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GetPublicJobPosting200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  update_public_job_posting: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObjectRecordUpdateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UpdatePublicJobPosting200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  archive_public_job_posting: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ArchivePublicJobPosting200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  activate_public_job_posting: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ActivatePublicJobPosting200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  list_public_applicants: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-        search?: string | null;
-        language?: string | null;
-        status?: string | null;
-        usage_status?: string | null;
-        filters?: string | null;
-        page?: number;
-        limit?: number | null;
-        sort?: string | null;
-        created_at_from?: string | null;
-        created_at_to?: string | null;
-        updated_at_from?: string | null;
-        updated_at_to?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-        'X-Language'?: string | null;
-        'Accept-Language'?: string | null;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListPublicApplicants200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  create_public_applicant: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObjectRecordCreateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CreatePublicApplicant200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  get_public_applicant: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GetPublicApplicant200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  update_public_applicant: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObjectRecordUpdateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UpdatePublicApplicant200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  archive_public_applicant: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ArchivePublicApplicant200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  activate_public_applicant: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ActivatePublicApplicant200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  list_public_interviews: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-        search?: string | null;
-        language?: string | null;
-        status?: string | null;
-        usage_status?: string | null;
-        filters?: string | null;
-        page?: number;
-        limit?: number | null;
-        sort?: string | null;
-        created_at_from?: string | null;
-        created_at_to?: string | null;
-        updated_at_from?: string | null;
-        updated_at_to?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-        'X-Language'?: string | null;
-        'Accept-Language'?: string | null;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListPublicInterviews200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  create_public_interview: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObjectRecordCreateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CreatePublicInterview200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  get_public_interview: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GetPublicInterview200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  update_public_interview: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObjectRecordUpdateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UpdatePublicInterview200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  archive_public_interview: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ArchivePublicInterview200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  activate_public_interview: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        record_ref: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ActivatePublicInterview200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  get_public_workforce_organization: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GetPublicWorkforceOrganization200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  create_public_workforce_position: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PositionCreateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CreatePublicWorkforcePosition200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  update_public_workforce_position: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        position_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PositionUpdateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UpdatePublicWorkforcePosition200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  set_public_workforce_position_job: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        position_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PositionJobRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SetPublicWorkforcePositionJob200Envelope'];
-        };
-      };
-      401: components['responses']['ErrorResponse'];
-      422: components['responses']['ErrorResponse'];
-    };
-  };
-  set_public_workforce_position_occupant: {
-    parameters: {
-      query?: {
-        workspace_id?: string | null;
-      };
-      header?: {
-        'X-Workspace-Code'?: components['parameters']['XWorkspaceCode'];
-      };
-      path: {
-        position_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PositionOccupantRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          'x-ctx-id': components['headers']['XCtxId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SetPublicWorkforcePositionOccupant200Envelope'];
         };
       };
       401: components['responses']['ErrorResponse'];

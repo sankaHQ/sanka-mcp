@@ -1,7 +1,7 @@
 import { migrationReviewTools } from './migration-tools';
+import { exchangeMigrationTools } from './exchange-migration-tools';
+import { migrationNativeTools } from './migration-native-tools';
 import { migrationInspectionTools } from './migration-inspection-tools';
-import { developerCloudTools } from './developer-cloud-tools';
-import { codeMigrationTools } from './code-migration-tools';
 import { migrationSetupTools } from './migration-setup-tools';
 import {
   migrationReadTools,
@@ -15,7 +15,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   CallToolRequestSchema,
+  type ElicitRequestFormParams,
   ListToolsRequestSchema,
+  ListResourcesRequestSchema,
+  ReadResourceRequestSchema,
   SetLevelRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ClientOptions } from 'sanka-sdk';
@@ -24,6 +27,8 @@ import { browserUseTool } from './browser-use-tools';
 import { quotingOpsTools } from './quoting-ops-tools';
 import { getCapabilityGuidanceTool } from './capability-guidance-tools';
 import { getCargoCatalogTool, importCargoCatalogTool } from './cargo-catalog-tools';
+import { inquiryTools, updateWorkspaceMessageThreadTool } from './inquiry-tools';
+import { isSupportAdminTool, readSupportAdminAccess, supportTools } from './support-tools';
 import { codeTool } from './code-tool';
 import {
   createFerryDiagramTool,
@@ -157,8 +162,12 @@ import {
   crmGetCompanyTool,
   crmGetCompanyPriceTableTool,
   crmGetContactTool,
+  crmGetContractTool,
   crmGetContractWorkflowStateTool,
+  crmListContractsTool,
+  crmVoidContractTool,
   crmGetDealTool,
+  crmListDealLineItemsTool,
   crmDownloadContractTemplateTool,
   crmDownloadEstimatePDFTool,
   crmListEstimatePdfTemplatesTool,
@@ -224,6 +233,8 @@ import {
   crmListContactsTool,
   crmListContractTemplatesTool,
   crmListDealPipelinesTool,
+  crmCreateDealPipelineTool,
+  crmUpdateDealPipelineTool,
   crmListDealsTool,
   crmListPipelineSnapshotBatchesTool,
   crmListWorkspacesTool,
@@ -289,7 +300,9 @@ import {
   crmSyncPipelineSnapshotHubSpotPropertiesTool,
   crmSyncPrivateMessagesTool,
   crmSyncWorkspaceMessagesTool,
+  crmCreateWorkspaceMessageDraftTool,
   crmUpdateWorkspaceMessageDraftTool,
+  crmGetStripeBillingStatusTool,
   crmSwitchWorkspaceTool,
   crmAppendBillAttachmentUploadChunkTool,
   crmFinishBillAttachmentUploadTool,
@@ -363,6 +376,15 @@ import {
   retryImportJobTool,
   uploadImportFileTool,
 } from './transfer-tools';
+import { getMeetingTool } from './meeting-tools';
+import { getSignalBookingTool, listSignalBookingsTool } from './signal-booking-tools';
+import { deskTools } from './desk-tools';
+import { memoryTools } from './memory-tools';
+import { flowActionTools } from './flow-action-tools';
+import { accountCalendarTools } from './account-calendar-tools';
+import { readActionTools } from './read-action-tools';
+import { requestIntegrationAccessTool } from './integration-access-tools';
+import { recordListTools } from './record-list-tools';
 import {
   getWorkflowRunTool,
   previewWorkflowTool,
@@ -375,8 +397,9 @@ import {
   listWatchtowerFindingsTool,
   updateWatchtowerFindingTool,
 } from './watchtower-tools';
-import { convoyTools } from './convoy-tools';
-import { lookoutCreateLpBatchTool, lookoutGetRunTool } from './lookout-tools';
+import { goalsTools } from './goals-tools';
+import { presentationTools } from './presentation-tools';
+import { partnerAgentTools } from './partner-agent-tools';
 import { talentTools } from './talent-tools';
 import { createWorkflowTool, runWorkflowTool, updateWorkflowTool } from './workflow-tools';
 import {
@@ -394,6 +417,22 @@ import { applyRequiredScopesToSecuritySchemes, getToolRequiredScopes } from './t
 import { validateToolArguments } from './tool-argument-validator';
 import { buildToolErrorResult, normalizeToolCallResult } from './tool-result-normalizer';
 import { enrichRecordUrlsForToolResult } from './record-url-enrichment';
+import { flowInvoiceTools } from './flow-invoice-tools';
+import { FLOW_EXPENSE_TOOL_NAMES, flowExpenseTools } from './flow-expense-tools';
+import { flowOrderSearchTool } from './flow-order-search';
+import { flowWorkspaceOrigin } from './flow-workspace-config';
+import { sankaBotIcons } from './bot-icon';
+import { flowWorkspaceSessionTool } from './flow-workspace-session';
+import {
+  flowWorkspaceTool,
+  flowInvoiceTool,
+  flowAppResource,
+  isFlowAppEnabled,
+  readFlowAppResource,
+} from './flow-app';
+
+// How long a tool waits for the person to answer a question in their AI client.
+const ELICITATION_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const SANKA_MCP_SERVER_NAME = 'sanka';
 // Compatibility export for existing integrations importing the former name.
@@ -412,10 +451,11 @@ export const newMcpServer = async ({
     {
       name: SANKA_MCP_SERVER_NAME,
       version: SANKA_MCP_SERVER_VERSION,
+      icons: sankaBotIcons,
     },
     {
       instructions: await getInstructions({ customInstructionsPath, toolProfile }),
-      capabilities: { tools: {}, logging: {} },
+      capabilities: { tools: {}, logging: {}, ...(isFlowAppEnabled() ? { resources: {} } : {}) },
     },
   );
 
@@ -569,7 +609,7 @@ export async function recordMcpToolCall({
   result: ToolCallResult;
   startedAt: number;
 }): Promise<void> {
-  if (!reqContext.mcpSessionId || reqContext.auth?.authMode !== 'oauth_bearer') {
+  if (reqContext.auth?.authMode !== 'oauth_bearer') {
     return;
   }
 
@@ -619,9 +659,8 @@ export async function recordMcpToolCall({
         ...(recordIds ? { record_ids: recordIds } : undefined),
         ...(error ? { error } : undefined),
       },
-      headers: {
-        'X-Sanka-MCP-Session-ID': reqContext.mcpSessionId,
-      },
+      // Sanka attributes the call to the OAuth connection behind this API token.
+      headers: reqContext.mcpSessionId ? { 'X-Sanka-MCP-Session-ID': reqContext.mcpSessionId } : {},
     });
   } catch (error) {
     logger.warn('Failed to record MCP tool call log', error);
@@ -648,6 +687,8 @@ const preparedToolsCacheKey = (options: McpOptions | undefined, profile: ToolPro
   const includeDocsTools = includeGenericTools && (options?.includeDocsTools ?? true);
   return JSON.stringify({
     profile,
+    flowApp: isFlowAppEnabled(),
+    flowWorkspace: Boolean(flowWorkspaceOrigin()),
     includeCodeTool,
     includeDocsTools,
     codeAllowHttpGets: includeCodeTool ? options?.codeAllowHttpGets ?? null : null,
@@ -679,16 +720,19 @@ export function selectPreparedTools(options?: McpOptions, profile: ToolProfile =
   return prepared;
 }
 
-const publicToolDescriptor = (mcpTool: McpTool): McpTool['tool'] => {
-  const advertisedSecuritySchemes = mcpTool.tool.securitySchemes?.filter(
-    (scheme) => scheme.type !== 'oauth2',
-  );
-  if (advertisedSecuritySchemes?.length === mcpTool.tool.securitySchemes?.length) {
-    return mcpTool.tool;
-  }
+/**
+ * The SDK client retries 408, 409, 429, 5xx and connection errors twice by default.
+ * A write can fail after its side effect already happened, such as a reply Gmail
+ * accepted before Sanka failed to record it, so a retry would repeat the side
+ * effect. Only read tools keep automatic retries; write tools return the error.
+ */
+export const clientForTool = (client: Sanka, mcpTool: Pick<McpTool, 'metadata'>): Sanka =>
+  mcpTool.metadata.operation === 'read' ? client : client.withOptions({ maxRetries: 0 });
 
-  const { securitySchemes: _internalSecuritySchemes, ...tool } = mcpTool.tool;
-  return advertisedSecuritySchemes?.length ? { ...tool, securitySchemes: advertisedSecuritySchemes } : tool;
+/** Every tool runs under the caller's Sanka OAuth token (scope mcp:access). */
+const publicToolDescriptor = (mcpTool: McpTool): McpTool['tool'] => {
+  const securitySchemes = [{ type: 'oauth2' as const, scopes: ['mcp:access'] }];
+  return { ...mcpTool.tool, securitySchemes, _meta: { ...mcpTool.tool._meta, securitySchemes } };
 };
 
 /**
@@ -758,20 +802,52 @@ export async function initMcpServer(params: {
   };
 
   const toolProfile = params.toolProfile ?? 'full';
-  const providedTools = selectPreparedTools(params.mcpOptions, toolProfile);
+  const selectedTools = selectPreparedTools(params.mcpOptions, toolProfile);
+  // The connector pilot exposes only the reviewed Flow surface. In particular,
+  // it cannot select a different workspace or invoke the generic code executor.
+  const providedTools =
+    params.mcpOptions?.nativeOAuth ?
+      selectedTools.filter(({ tool }) =>
+        [
+          'open_flow_workspace',
+          'start_flow_workspace_session',
+          'search_flow_orders',
+          'get_flow_invoice',
+          'preview_flow_invoice',
+          'start_flow_invoice',
+          'get_flow_invoice_attempt',
+          ...FLOW_EXPENSE_TOOL_NAMES,
+          'get_workflow_run',
+        ].includes(tool.name),
+      )
+    : selectedTools;
   const toolMap = Object.fromEntries(providedTools.map((mcpTool) => [mcpTool.tool.name, mcpTool]));
 
+  if (isFlowAppEnabled()) {
+    server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [flowAppResource] }));
+    server.setRequestHandler(ReadResourceRequestSchema, async (request) =>
+      readFlowAppResource(request.params.uri),
+    );
+  }
+
   server.setRequestHandler(ListToolsRequestSchema, async () => {
+    // Support admin tools are listed only for users the API accepts as support admins.
+    let listedTools = providedTools;
+    if (providedTools.some(({ tool }) => isSupportAdminTool(tool.name))) {
+      let admin = false;
+      try {
+        admin = await readSupportAdminAccess(getClient(), params.clientOptions?.apiKey ?? undefined);
+      } catch {
+        admin = false;
+      }
+      if (!admin) listedTools = providedTools.filter(({ tool }) => !isSupportAdminTool(tool.name));
+    }
     return {
-      // oauth2 remains an internal marker for Sanka scope enforcement, but
-      // advertising it would trigger the native client flow that this hosted
-      // server intentionally does not implement. Clients connect via the
-      // Connect Sanka session exchange instead.
-      tools: providedTools.map(publicToolDescriptor),
+      tools: listedTools.map((tool) => publicToolDescriptor(tool)),
     };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const { name, arguments: args } = request.params;
     const mcpTool = toolMap[name];
     if (!mcpTool) {
@@ -787,6 +863,18 @@ export async function initMcpServer(params: {
       toolProfile,
       auth: params.auth,
       downloadBaseUrl: params.downloadBaseUrl,
+      // The hosted HTTP server keeps no session, so a tools/call never sees the client's
+      // initialize: it cannot ask, and its tools return the question to the model instead.
+      ...(server.getClientCapabilities()?.elicitation?.form ?
+        {
+          elicit: (elicitParams: ElicitRequestFormParams) =>
+            server.elicitInput(elicitParams, {
+              relatedRequestId: extra.requestId,
+              signal: extra.signal,
+              timeout: ELICITATION_TIMEOUT_MS,
+            }),
+        }
+      : undefined),
     };
     const startedAt = Date.now();
 
@@ -836,7 +924,7 @@ export async function initMcpServer(params: {
 
     const reqContextWithClient = {
       ...reqContext,
-      client,
+      client: clientForTool(client, mcpTool),
     };
 
     try {
@@ -928,6 +1016,16 @@ export async function initMcpServer(params: {
 export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'): McpTool[] {
   const includedTools = [];
 
+  if (isFlowAppEnabled())
+    includedTools.push(
+      flowWorkspaceTool,
+      flowInvoiceTool,
+      flowOrderSearchTool,
+      ...flowInvoiceTools,
+      ...flowExpenseTools,
+    );
+  if (flowWorkspaceOrigin()) includedTools.push(flowWorkspaceSessionTool);
+
   const includeGenericTools = _profile === 'full';
 
   if (includeGenericTools && (options?.includeCodeTool ?? true)) {
@@ -942,9 +1040,12 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
   }
   includedTools.push(
     getCapabilityGuidanceTool,
+    ...partnerAgentTools,
     ...talentTools,
     getCargoCatalogTool,
     importCargoCatalogTool,
+    ...supportTools,
+    ...inquiryTools,
     crmConnectSankaTool,
     crmAuthStatusTool,
     crmCurrentWorkspaceTool,
@@ -961,9 +1062,12 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmArchivePrivateMessageThreadTool,
     crmListWorkspaceMessagesTool,
     crmSyncWorkspaceMessagesTool,
+    crmCreateWorkspaceMessageDraftTool,
     crmUpdateWorkspaceMessageDraftTool,
+    crmGetStripeBillingStatusTool,
     crmGetWorkspaceMessageThreadTool,
     crmReplyWorkspaceMessageThreadTool,
+    updateWorkspaceMessageThreadTool,
     crmQueryRecordsTool,
     crmAggregateRecordsTool,
     crmListAppBlueprintTemplatesTool,
@@ -993,10 +1097,13 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmDeleteContactTool,
     crmListDealsTool,
     crmGetDealTool,
+    crmListDealLineItemsTool,
     crmCreateDealTool,
     crmUpdateDealTool,
     crmDeleteDealTool,
     crmListDealPipelinesTool,
+    crmCreateDealPipelineTool,
+    crmUpdateDealPipelineTool,
     crmCapturePipelineSnapshotTool,
     crmListPipelineSnapshotBatchesTool,
     crmGetPipelineSnapshotBatchTool,
@@ -1016,6 +1123,16 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     previewWorkflowTool,
     startWorkflowTool,
     getWorkflowRunTool,
+    getMeetingTool,
+    listSignalBookingsTool,
+    getSignalBookingTool,
+    ...deskTools,
+    ...memoryTools,
+    ...flowActionTools,
+    ...readActionTools,
+    requestIntegrationAccessTool,
+    ...accountCalendarTools,
+    ...recordListTools,
     previewBuyRequestTool,
     listBuyRequestsTool,
     createBuyRequestTool,
@@ -1039,9 +1156,6 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     updateWatchtowerFindingTool,
     createBuyRequestFromFindingTool,
     getWatchtowerSummaryTool,
-    ...convoyTools,
-    lookoutCreateLpBatchTool,
-    lookoutGetRunTool,
     crmListItemsTool,
     crmGetItemTool,
     crmCreateItemTool,
@@ -1088,12 +1202,15 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     batchUpsertFerryTodosTool,
     updateFerryTodoTool,
     deleteFerryTodoTool,
+    ...presentationTools,
     crmListTasksTool,
     crmGetTaskTool,
     crmCreateTaskTool,
     crmUpdateTaskTool,
     crmDeleteTaskTool,
     crmListContractTemplatesTool,
+    crmListContractsTool,
+    crmGetContractTool,
     crmDownloadContractTemplateTool,
     crmUploadContractTemplateTool,
     crmUploadContractPDFTool,
@@ -1106,6 +1223,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmSaveContractPlaceFieldsTool,
     crmSendContractRequestTool,
     crmScheduleContractRequestTool,
+    crmVoidContractTool,
     crmListEstimatesTool,
     crmGetEstimateTool,
     crmListEstimatePdfTemplatesTool,
@@ -1134,6 +1252,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmCreateReportTool,
     crmUpdateReportTool,
     crmDeleteReportTool,
+    ...goalsTools,
     crmGetInvoiceTool,
     crmListInvoiceLineItemsTool,
     crmDownloadInvoicePDFTool,
@@ -1276,11 +1395,11 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmProspectCompaniesTool,
     crmScoreRecordTool,
     ...migrationReadTools,
-    ...developerCloudTools,
-    ...codeMigrationTools,
     ...migrationSetupTools,
     ...migrationInspectionTools,
+    ...migrationNativeTools,
     ...migrationReviewTools,
+    ...exchangeMigrationTools,
     startMigrationPlanTool,
     ...migrationExecutionTools,
     verifyMigrationTool,
