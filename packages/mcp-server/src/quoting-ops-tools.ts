@@ -141,7 +141,9 @@ export const auditPricebookSyncTool: McpTool = {
     const seenSkus = new Set<string>();
 
     const sortedTiers = [...tiers].sort(
-      (a, b) => asNumber((a as Record<string, unknown>)['min_qty']) - asNumber((b as Record<string, unknown>)['min_qty']),
+      (a, b) =>
+        asNumber((a as Record<string, unknown>)['min_qty']) -
+        asNumber((b as Record<string, unknown>)['min_qty']),
     );
     const baseTierMarginPct =
       sortedTiers.length > 0 ?
@@ -393,8 +395,9 @@ export const evaluateQuoteMarginGuardrailTool: McpTool = {
     const marginFloorPct = asNumber(args?.['margin_floor_pct'], 35);
     const highValueThreshold = asNumber(args?.['high_value_threshold'], 2500);
     const overrideReason = asString(args?.['override_reason']);
-    const missingSpecs = Array.isArray(args?.['missing_required_specs'])
-      ? args['missing_required_specs'].map((v) => asString(v)).filter(Boolean)
+    const missingSpecs =
+      Array.isArray(args?.['missing_required_specs']) ?
+        args['missing_required_specs'].map((v) => asString(v)).filter(Boolean)
       : [];
 
     if (missingSpecs.length > 0) {
@@ -414,7 +417,9 @@ export const evaluateQuoteMarginGuardrailTool: McpTool = {
         content: [
           {
             type: 'text',
-            text: `Pricing BLOCKED: ${missingSpecs.length} mandatory RFQ spec(s) missing (${missingSpecs.join(', ')}). Draft a clarification reply instead of fabricating prices.`,
+            text: `Pricing BLOCKED: ${missingSpecs.length} mandatory RFQ spec(s) missing (${missingSpecs.join(
+              ', ',
+            )}). Draft a clarification reply instead of fabricating prices.`,
           },
         ],
         structuredContent: blocked,
@@ -516,7 +521,11 @@ export const evaluateQuoteMarginGuardrailTool: McpTool = {
 
     const summary =
       releaseAllowed ?
-        `Quote guardrail PASSED (${currency} ${grandTotal.toFixed(2)} incl. ${taxLabel}; COGS ${totalCogs.toFixed(2)}; Gross Margin ${grossMarginPct}%${overrideAccepted ? ` — owner override: ${overrideReason}` : ''}).${highValueFollowup ? ' Flagged high_value_followup (48h SLA).' : ''}`
+        `Quote guardrail PASSED (${currency} ${grandTotal.toFixed(
+          2,
+        )} incl. ${taxLabel}; COGS ${totalCogs.toFixed(2)}; Gross Margin ${grossMarginPct}%${
+          overrideAccepted ? ` — owner override: ${overrideReason}` : ''
+        }).${highValueFollowup ? ' Flagged high_value_followup (48h SLA).' : ''}`
       : `Quote guardrail BLOCKED: Gross Margin ${grossMarginPct}% is below floor ${marginFloorPct}%. Provide an explicit owner override_reason (>= 5 chars) before creating/sending the Estimate.`;
 
     return {
@@ -526,7 +535,4 @@ export const evaluateQuoteMarginGuardrailTool: McpTool = {
   },
 };
 
-export const quotingOpsTools: McpTool[] = [
-  auditPricebookSyncTool,
-  evaluateQuoteMarginGuardrailTool,
-];
+export const quotingOpsTools: McpTool[] = [auditPricebookSyncTool, evaluateQuoteMarginGuardrailTool];

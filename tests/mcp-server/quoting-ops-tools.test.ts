@@ -28,7 +28,9 @@ describe('Sanka Bot Quoting Ops & Estimate Tools', () => {
         decoration_rates: [
           { method: 'embroidery', variant_key: 'left_chest', label: 'Left Chest Embroidery', unit_cost: 3.5 },
         ],
-        addons_and_freight: [{ code: 'FREIGHT_METRO', label: 'Metro Freight', unit_cost: 18, unit_price: 25 }],
+        addons_and_freight: [
+          { code: 'FREIGHT_METRO', label: 'Metro Freight', unit_cost: 18, unit_price: 25 },
+        ],
       },
     });
 
@@ -125,7 +127,9 @@ describe('Sanka Bot Quoting Ops & Estimate Tools', () => {
 
   it('forwards cost_line_items in create_estimate and calls estimate PDF template & email endpoints', async () => {
     const createMock = jest.fn().mockResolvedValue({ estimate_id: 'est-1', status: 'created' });
-    const getMock = jest.fn().mockResolvedValue({ data: { object_type: 'estimate', templates: [{ id: 'tpl-1' }] } });
+    const getMock = jest
+      .fn()
+      .mockResolvedValue({ data: { object_type: 'estimate', templates: [{ id: 'tpl-1' }] } });
     const postMock = jest.fn().mockResolvedValue({
       data: { estimate_id: 'est-1', status: 'draft', message: 'Estimate email draft was saved.' },
     });
