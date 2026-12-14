@@ -6769,6 +6769,20 @@ const INVOICE_EMAIL_INPUT_SCHEMA = {
       description:
         'Optional email language sent as Accept-Language; defaults to ja. PDF attachments use their selected template document language.',
     },
+    require_approval: {
+      type: 'boolean',
+      description:
+        'When true, forces action="draft" (never sends directly), stages the invoice email draft, and creates an invoice approval request when approver_user_ids is provided. Only call action="send" with send_draft_message_id after approval.',
+    },
+    approver_user_ids: {
+      type: 'array',
+      description: 'Optional Sanka user IDs to assign as approvers when require_approval=true.',
+      items: { type: 'string' },
+    },
+    approval_comment: {
+      type: 'string',
+      description: 'Optional note attached to the invoice approval request when require_approval=true.',
+    },
   },
   required: ['invoice_id'],
 };
@@ -7910,6 +7924,10 @@ const INVOICE_EMAIL_OUTPUT_SCHEMA = {
     },
     attachment_count: { type: 'integer' },
     message: { type: 'string' },
+    approval_gated: { type: 'boolean' },
+    approval_status: { type: 'string' },
+    draft_message_id: { type: ['string', 'null'] as any },
+    approval_request: { type: ['object', 'null'] as any },
   },
   required: ['ok', 'status', 'invoice_id'],
 };
@@ -25274,7 +25292,15 @@ export const crmSendInvoiceEmailTool: McpTool = {
     if (!invoiceID) {
       return asErrorResult('`invoice_id` is required.');
     }
+    const requireApproval = args?.['require_approval'] === true || args?.['requireApproval'] === true;
+    const approverUserIDs = readStringArray(args?.['approver_user_ids'] ?? args?.['approverUserIds']);
+    const approvalComment = readString(args?.['approval_comment'] ?? args?.['approvalComment']);
     const { body, query } = buildInvoiceEmailBody(args);
+    if (requireApproval) {
+      body['action'] = 'draft';
+      delete body['send_draft_message_id'];
+      delete body['schedule_draft_message_id'];
+    }
     const response = (await reqContext.client.post(
       `/api/v2/public/invoices/${encodeURIComponent(invoiceID)}/email`,
       {
@@ -25282,6 +25308,52 @@ export const crmSendInvoiceEmailTool: McpTool = {
         query,
       },
     )) as Record<string, unknown>;
+
+    if (requireApproval) {
+      const draftMessageID = readString(response['message_id']) ?? null;
+      let approvalRequest: Record<string, unknown> | null = null;
+      if (approverUserIDs.length > 0) {
+        const approvalBody = {
+          object: 'invoice',
+          record_id: invoiceID,
+          approver_user_ids: approverUserIDs,
+          comment:
+            approvalComment ??
+            `Approval required before sending invoice email draft${
+              draftMessageID ? ` (${draftMessageID})` : ''
+            }.`,
+        };
+        approvalRequest = (await reqContext.client.post(APPROVAL_REQUEST_PATH, {
+          body: approvalBody,
+        })) as Record<string, unknown>;
+      }
+      const approvalStatus = approvalRequest ? 'pending_approval' : 'draft_staged_pending_approval';
+      const gatedResponse: Record<string, unknown> = {
+        ...response,
+        approval_gated: true,
+        approval_status: approvalStatus,
+        draft_message_id: draftMessageID,
+        approval_request: approvalRequest,
+      };
+      const baseSummary = buildInvoiceEmailSummary(response);
+      const approvalNote =
+        approvalRequest ?
+          `Staged as draft (not sent) and submitted invoice approval request. Send only after approval using send_draft_message_id=${
+            draftMessageID ?? 'unknown'
+          }.`
+        : `Staged as draft (not sent; approval required before sending). Pass approver_user_ids to auto-create an approval request, and send only after approval using send_draft_message_id=${
+            draftMessageID ?? 'unknown'
+          }.`;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `${baseSummary} ${approvalNote}`,
+          },
+        ],
+        structuredContent: gatedResponse,
+      };
+    }
 
     return {
       content: [
@@ -31179,6 +31251,343 @@ export const crmScoreRecordTool: McpTool = {
         },
       ],
       structuredContent: response,
+    };
+  },
+};
+
+const WORKSPACE_MESSAGE_DRAFT_CREATE_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    to: {
+      type: 'array',
+      description: 'Primary recipient email addresses (at least one required).',
+      items: { type: 'string' },
+    },
+    subject: {
+      type: 'string',
+      description: 'Email subject line.',
+    },
+    body: {
+      type: 'string',
+      description: 'Email body content.',
+    },
+    cc: {
+      type: 'array',
+      description: 'Optional CC email addresses.',
+      items: { type: 'string' },
+    },
+    bcc: {
+      type: 'array',
+      description: 'Optional BCC email addresses.',
+      items: { type: 'string' },
+    },
+    channel_id: {
+      type: 'string',
+      description:
+        'Optional workspace email channel UUID. If omitted, auto-selects when exactly one connected workspace email channel exists.',
+    },
+    schedule_at: {
+      type: 'string',
+      description:
+        'Optional ISO datetime if preparing a draft with a target schedule timestamp (still saved as draft, never sent).',
+    },
+    approval_object: {
+      type: 'string',
+      description:
+        'Optional Sanka object slug (e.g. company, invoice, estimate, subscription) to attach an approval request to.',
+    },
+    approval_record_id: {
+      type: 'string',
+      description:
+        'Optional record UUID to attach an approval request to when approver_user_ids is also supplied.',
+    },
+    approver_user_ids: {
+      type: 'array',
+      description: 'Optional Sanka user IDs to request approval from for this outbound email draft.',
+      items: { type: 'string' },
+    },
+    approval_comment: {
+      type: 'string',
+      description: 'Optional note attached to the created approval request.',
+    },
+  },
+  required: ['to', 'subject', 'body'],
+};
+
+const WORKSPACE_MESSAGE_DRAFT_CREATE_OUTPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    ok: { type: 'boolean' },
+    status: { type: 'string' },
+    thread_id: { type: ['string', 'null'] as any },
+    message_id: { type: ['string', 'null'] as any },
+    channel_id: { type: 'string' },
+    sent_count: { type: 'integer' },
+    approval_gated: { type: 'boolean' },
+    approval_request: { type: ['object', 'null'] as any },
+  },
+  required: ['ok', 'status', 'channel_id'],
+};
+
+export const crmCreateWorkspaceMessageDraftTool: McpTool = {
+  metadata: {
+    resource: 'workspace_messages',
+    operation: 'write',
+    tags: ['crm', 'messages', 'retention', 'billing'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/workspace/messages/compose/messages',
+    operationId: 'public.workspaceMessages.createDraft',
+  },
+  tool: {
+    name: 'create_workspace_message_draft',
+    title: 'Create workspace message draft',
+    description:
+      'Create a new outbound workspace email draft (for retention check-ins, ROI summaries, or billing follow-ups) without sending it. Hardcodes action="draft" so it never sends directly. If channel_id is omitted and exactly one workspace email channel is connected, it auto-selects that channel. Optionally creates a linked Sanka approval request when approval_object, approval_record_id, and approver_user_ids are provided.',
+    inputSchema: WORKSPACE_MESSAGE_DRAFT_CREATE_INPUT_SCHEMA,
+    outputSchema: WORKSPACE_MESSAGE_DRAFT_CREATE_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Create workspace message draft',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Create workspace message draft',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const recipients = readStringArray(args?.['to'] ?? args?.['recipients']);
+    if (recipients.length === 0) {
+      return asErrorResult('`to` must contain at least one recipient email address.');
+    }
+    const subject = readString(args?.['subject']);
+    if (!subject) {
+      return asErrorResult('`subject` is required.');
+    }
+    const body = readString(args?.['body']);
+    if (!body) {
+      return asErrorResult('`body` is required.');
+    }
+    const cc = readStringArray(args?.['cc']);
+    const bcc = readStringArray(args?.['bcc']);
+    const scheduleAt = readString(args?.['schedule_at'] ?? args?.['scheduled_at']);
+    let channelID = readString(args?.['channel_id']);
+
+    if (!channelID) {
+      const bootstrapResp = (await reqContext.client.get(
+        '/api/v2/workspace/messages/compose/bootstrap',
+      )) as Record<string, unknown>;
+      const bootstrapData = readRecord(bootstrapResp['data']) ?? bootstrapResp;
+      const channels =
+        Array.isArray(bootstrapData['channels']) ?
+          bootstrapData['channels']
+            .map((item) => readRecord(item))
+            .filter((item): item is Record<string, unknown> => Boolean(item))
+        : [];
+      if (channels.length === 1) {
+        channelID = readString(channels[0]?.['id'] ?? channels[0]?.['channel_id']);
+      } else if (channels.length === 0) {
+        return asErrorResult(
+          'No connected workspace email channel found. Connect a workspace email channel in Sanka or supply `channel_id`.',
+        );
+      } else {
+        const labels = channels
+          .map((ch) => {
+            const id = readString(ch['id'] ?? ch['channel_id']) ?? 'unknown';
+            const email = readString(ch['email'] ?? ch['from_email'] ?? ch['name']) ?? 'channel';
+            return `${email} (${id})`;
+          })
+          .join(', ');
+        return asErrorResult(
+          `Multiple workspace email channels are connected (${labels}). Please pass \`channel_id\` explicitly.`,
+        );
+      }
+    }
+
+    if (!channelID) {
+      return asErrorResult('Could not resolve a valid `channel_id` for workspace email draft.');
+    }
+
+    const composeResp = (await reqContext.client.post('/api/v2/workspace/messages/compose/messages', {
+      body: {
+        channel_id: channelID,
+        recipients,
+        cc,
+        bcc,
+        subject,
+        body,
+        action: 'draft',
+        ...(scheduleAt ? { schedule_at: scheduleAt } : undefined),
+      },
+    })) as Record<string, unknown>;
+    const composeData = readRecord(composeResp['data']) ?? composeResp;
+    const threadID = readString(composeData['thread_id']) ?? null;
+    const messageID = readString(composeData['message_id']) ?? null;
+    const status = readString(composeData['status']) ?? 'draft';
+
+    const approvalObject = readString(args?.['approval_object']);
+    const approvalRecordID = readString(args?.['approval_record_id']);
+    const approverUserIDs = readStringArray(args?.['approver_user_ids'] ?? args?.['approverUserIds']);
+    const approvalComment = readString(args?.['approval_comment'] ?? args?.['approvalComment']);
+
+    let approvalRequest: Record<string, unknown> | null = null;
+    if (approvalObject && approvalRecordID && approverUserIDs.length > 0) {
+      approvalRequest = (await reqContext.client.post(APPROVAL_REQUEST_PATH, {
+        body: {
+          object: approvalObject,
+          record_id: approvalRecordID,
+          approver_user_ids: approverUserIDs,
+          comment:
+            approvalComment ??
+            `Approval required before sending workspace email draft "${subject}"${
+              messageID ? ` (${messageID})` : ''
+            }.`,
+        },
+      })) as Record<string, unknown>;
+    }
+
+    const structuredContent: Record<string, unknown> = {
+      ok: true,
+      status,
+      thread_id: threadID,
+      message_id: messageID,
+      channel_id: channelID,
+      sent_count: 0,
+      approval_gated: Boolean(approvalRequest),
+      approval_request: approvalRequest,
+    };
+
+    const summary =
+      `Created workspace email draft "${subject}" to ${recipients.join(', ')} ` +
+      `(message_id=${messageID ?? 'unknown'}, thread_id=${
+        threadID ?? 'unknown'
+      }, status=${status}, sent_count=0).` +
+      (approvalRequest ? ' Linked approval request submitted for review before sending.' : ' Not sent.');
+
+    return {
+      content: [{ type: 'text', text: summary }],
+      structuredContent,
+    };
+  },
+};
+
+const STRIPE_BILLING_STATUS_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {},
+};
+
+const STRIPE_BILLING_STATUS_OUTPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    ok: { type: 'boolean' },
+    connected: { type: 'boolean' },
+    recommended_billing_mode: { type: 'string' },
+    stripe_connect_status: { type: ['object', 'null'] as any },
+    stripe_channels: {
+      type: 'array',
+      items: { type: 'object' },
+    },
+  },
+  required: ['ok', 'connected', 'recommended_billing_mode', 'stripe_channels'],
+};
+
+export const crmGetStripeBillingStatusTool: McpTool = {
+  metadata: {
+    resource: 'integrations',
+    operation: 'read',
+    tags: ['crm', 'billing', 'stripe', 'integrations'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/integrations/stripe-connect/status',
+    operationId: 'public.integrations.stripeBillingStatus',
+  },
+  tool: {
+    name: 'get_stripe_billing_status',
+    title: 'Get Stripe billing status',
+    description:
+      'Inspect whether Stripe / Stripe Connect is connected in the current Sanka workspace and list active Stripe integration channels. Use this before choosing between Sanka native billing/collection workflows and Stripe billing/churn workflows.',
+    inputSchema: STRIPE_BILLING_STATUS_INPUT_SCHEMA,
+    outputSchema: STRIPE_BILLING_STATUS_OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Get Stripe billing status',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Get Stripe billing status',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const [connectResp, channelsResp] = await Promise.all([
+      reqContext.client.get('/api/v2/integrations/stripe-connect/status').catch(() => null) as Promise<Record<
+        string,
+        unknown
+      > | null>,
+      reqContext.client.get('/api/v2/integrations/channels').catch(() => null) as Promise<Record<
+        string,
+        unknown
+      > | null>,
+    ]);
+
+    const connectData = connectResp ? readRecord(connectResp['data']) ?? connectResp : null;
+    const channelsContainer = channelsResp ? readRecord(channelsResp['data']) ?? channelsResp : null;
+    const rawChannels =
+      Array.isArray(channelsContainer?.['channels']) ? channelsContainer['channels']
+      : Array.isArray(channelsContainer?.['items']) ? channelsContainer['items']
+      : Array.isArray(channelsResp?.['data']) ? (channelsResp['data'] as unknown[])
+      : [];
+
+    const stripeChannels = rawChannels
+      .map((item) => readRecord(item))
+      .filter((item): item is Record<string, unknown> => {
+        if (!item) return false;
+        const provider = (
+          readString(item['provider']) ??
+          readString(item['integration_slug']) ??
+          readString(item['slug']) ??
+          readString(item['name']) ??
+          ''
+        ).toLowerCase();
+        return provider.includes('stripe');
+      });
+
+    const connectConnected = Boolean(
+      connectData?.['connected'] === true ||
+        connectData?.['charges_enabled'] === true ||
+        readString(connectData?.['status']) === 'connected' ||
+        readString(connectData?.['status']) === 'active',
+    );
+    const connected = connectConnected || stripeChannels.length > 0;
+    const recommendedBillingMode = connected ? 'stripe_or_sanka_native' : 'sanka_native';
+
+    const structuredContent: Record<string, unknown> = {
+      ok: true,
+      connected,
+      recommended_billing_mode: recommendedBillingMode,
+      stripe_connect_status: connectData,
+      stripe_channels: stripeChannels,
+    };
+
+    const summary =
+      connected ?
+        `Stripe is connected in this workspace (${stripeChannels.length} Stripe channel(s) found; recommended_billing_mode=${recommendedBillingMode}).`
+      : `Stripe is not connected in this workspace (0 Stripe channels found; recommended_billing_mode=sanka_native).`;
+
+    return {
+      content: [{ type: 'text', text: summary }],
+      structuredContent,
     };
   },
 };

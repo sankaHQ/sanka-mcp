@@ -1229,6 +1229,7 @@ const buildGuidance = (
       recommended_tools: [
         'sync_workspace_messages',
         'list_workspace_messages',
+        'create_workspace_message_draft',
         'update_workspace_message_draft',
         'get_workspace_message_thread',
         'reply_workspace_message_thread',
