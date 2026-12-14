@@ -374,6 +374,7 @@ import {
 import { getMeetingTool } from './meeting-tools';
 import { getSignalBookingTool, listSignalBookingsTool } from './signal-booking-tools';
 import { deskTools } from './desk-tools';
+import { memoryTools } from './memory-tools';
 import { flowActionTools } from './flow-action-tools';
 import { accountCalendarTools } from './account-calendar-tools';
 import { readActionTools } from './read-action-tools';
@@ -1119,6 +1120,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     listSignalBookingsTool,
     getSignalBookingTool,
     ...deskTools,
+    ...memoryTools,
     ...flowActionTools,
     ...readActionTools,
     requestIntegrationAccessTool,
