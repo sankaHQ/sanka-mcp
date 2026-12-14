@@ -28,7 +28,7 @@ describe('Sanka Bot billing & retention MCP tools', () => {
   });
 
   it('send_invoice_email forces action=draft and creates approval request when require_approval=true', async () => {
-    const post = jest.fn(async (path: string) => {
+    const post = jest.fn(async (path: string, _options?: { body?: Record<string, unknown> }) => {
       if (path === '/api/v2/public/invoices/inv-123/email') {
         return {
           ok: true,
@@ -71,8 +71,8 @@ describe('Sanka Bot billing & retention MCP tools', () => {
       }),
       query: { language: 'ja' },
     });
-    const firstCallBody = (post.mock.calls[0]?.[1] as { body: Record<string, unknown> }).body;
-    expect(firstCallBody['send_draft_message_id']).toBeUndefined();
+    const firstCallBody = post.mock.calls[0]?.[1]?.body;
+    expect(firstCallBody?.['send_draft_message_id']).toBeUndefined();
 
     expect(post).toHaveBeenNthCalledWith(2, '/api/v2/public/approval-requests', {
       body: {
