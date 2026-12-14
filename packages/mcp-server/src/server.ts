@@ -24,6 +24,7 @@ import {
 import { ClientOptions } from 'sanka-sdk';
 import Sanka from 'sanka-sdk';
 import { browserUseTool } from './browser-use-tools';
+import { quotingOpsTools } from './quoting-ops-tools';
 import { getCapabilityGuidanceTool } from './capability-guidance-tools';
 import { getCargoCatalogTool, importCargoCatalogTool } from './cargo-catalog-tools';
 import { inquiryTools, updateWorkspaceMessageThreadTool } from './inquiry-tools';
@@ -169,6 +170,8 @@ import {
   crmListDealLineItemsTool,
   crmDownloadContractTemplateTool,
   crmDownloadEstimatePDFTool,
+  crmListEstimatePdfTemplatesTool,
+  crmSendEstimateEmailTool,
   crmAppendEstimateAttachmentUploadChunkTool,
   crmFinishEstimateAttachmentUploadTool,
   crmStartEstimateAttachmentUploadTool,
@@ -1223,7 +1226,9 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmVoidContractTool,
     crmListEstimatesTool,
     crmGetEstimateTool,
+    crmListEstimatePdfTemplatesTool,
     crmDownloadEstimatePDFTool,
+    crmSendEstimateEmailTool,
     crmUploadEstimateAttachmentTool,
     crmStartEstimateAttachmentUploadTool,
     crmAppendEstimateAttachmentUploadChunkTool,
@@ -1231,6 +1236,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     crmCreateEstimateTool,
     crmUpdateEstimateTool,
     crmDeleteEstimateTool,
+    ...quotingOpsTools,
     crmListInvoicesTool,
     crmListOverdueInvoicesTool,
     crmListJournalEntriesTool,

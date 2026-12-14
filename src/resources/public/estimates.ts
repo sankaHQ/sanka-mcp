@@ -38,6 +38,7 @@ const estimateMutationProperties = (
     company_id,
     contact_external_id,
     contact_id,
+    cost_line_items: _costLineItems,
     currency,
     custom_fields,
     due_date,
@@ -53,6 +54,7 @@ const estimateMutationProperties = (
     total_price,
     total_price_without_tax,
   } = params;
+  void _costLineItems;
   void _lineItems;
   return compactProperties({
     attachment_file,
@@ -83,6 +85,9 @@ const estimateMutationBody = (
   const body: Record<string, unknown> = { properties: estimateMutationProperties(params, options) };
   if (params.line_items != null) {
     body['line_items'] = params.line_items;
+  }
+  if (params.cost_line_items != null) {
+    body['cost_line_items'] = params.cost_line_items;
   }
   return body;
 };
@@ -289,6 +294,8 @@ export interface PublicEstimateRequest {
 
   line_items?: Array<PublicLineItem> | null;
 
+  cost_line_items?: Array<PublicLineItem | Record<string, unknown>> | null;
+
   notes?: string | null;
 
   send_from?: string | null;
@@ -369,6 +376,8 @@ export interface EstimateCreateParams {
 
   line_items?: Array<PublicLineItem> | null;
 
+  cost_line_items?: Array<PublicLineItem | Record<string, unknown>> | null;
+
   notes?: string | null;
 
   send_from?: string | null;
@@ -446,6 +455,8 @@ export interface EstimateUpdateParams {
   external_id?: string | null;
 
   line_items?: Array<PublicLineItem> | null;
+
+  cost_line_items?: Array<PublicLineItem | Record<string, unknown>> | null;
 
   notes?: string | null;
 

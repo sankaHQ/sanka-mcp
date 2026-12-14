@@ -6296,9 +6296,24 @@ const ESTIMATE_INVOICE_MUTATION_INPUT_PROPERTIES = {
   },
 };
 
+const ESTIMATE_COST_LINE_ITEMS_PROPERTY = {
+  cost_line_items: {
+    type: 'array' as const,
+    description:
+      'Optional COGS / cost line items attached to the estimate for margin tracking (e.g. garment blank COGS, decoration COGS, setup fees, freight COGS).',
+    items: {
+      type: 'object' as const,
+      additionalProperties: true,
+    },
+  },
+};
+
 const ESTIMATE_CREATE_INPUT_SCHEMA = {
   type: 'object' as const,
-  properties: ESTIMATE_INVOICE_MUTATION_INPUT_PROPERTIES,
+  properties: {
+    ...ESTIMATE_INVOICE_MUTATION_INPUT_PROPERTIES,
+    ...ESTIMATE_COST_LINE_ITEMS_PROPERTY,
+  },
 };
 
 const ESTIMATE_UPDATE_INPUT_SCHEMA = {
@@ -6309,6 +6324,85 @@ const ESTIMATE_UPDATE_INPUT_SCHEMA = {
       description: 'Estimate identifier to update.',
     },
     ...ESTIMATE_INVOICE_MUTATION_INPUT_PROPERTIES,
+    ...ESTIMATE_COST_LINE_ITEMS_PROPERTY,
+  },
+  required: ['estimate_id'],
+};
+
+const ESTIMATE_PDF_TEMPLATES_LIST_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    language: {
+      type: 'string',
+      description: 'Optional language code (e.g. en, ja) for template metadata.',
+    },
+  },
+};
+
+const ESTIMATE_EMAIL_INPUT_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    estimate_id: {
+      type: 'string',
+      description: 'Estimate identifier. Accepts a UUID, numeric estimate id, or external reference.',
+    },
+    action: {
+      type: 'string',
+      description: 'Create a draft, send now, or schedule for later. Default "draft" for approval safety.',
+      enum: ['draft', 'send', 'schedule'],
+      default: 'draft',
+    },
+    to: {
+      type: 'array',
+      description:
+        'Primary recipient email addresses or supported Sanka recipient selectors. Omit to use the estimate customer email.',
+      items: { type: 'string' },
+    },
+    cc: {
+      type: 'array',
+      description: 'Optional CC email addresses or supported Sanka recipient selectors.',
+      items: { type: 'string' },
+    },
+    subject: {
+      type: 'string',
+      description: 'Optional email subject. Defaults to the workspace estimate PDF email subject.',
+    },
+    body: {
+      type: 'string',
+      description: 'Optional email body. Defaults to the workspace estimate PDF email body.',
+    },
+    scheduled_at: {
+      type: 'string',
+      description: 'Required when action="schedule". ISO datetime for scheduled send.',
+    },
+    template_select: {
+      type: 'string',
+      description: 'Optional estimate PDF template selector (template UUID or built-in template path).',
+    },
+    channel_id: {
+      type: 'string',
+      description: 'Optional connected Gmail/SMTP email channel id.',
+    },
+    replace_draft_message_id: {
+      type: 'string',
+      description: 'Existing draft message id whose generated PDF attachments should be replaced in place.',
+    },
+    send_draft_message_id: {
+      type: 'string',
+      description: 'Existing draft message id to send without altering its saved fields.',
+    },
+    schedule_draft_message_id: {
+      type: 'string',
+      description: 'Existing draft message id to schedule in place.',
+    },
+    external_id: {
+      type: 'string',
+      description: 'Optional explicit external id lookup override.',
+    },
+    language: {
+      type: 'string',
+      description: 'Optional language override for the rendered PDF and default email copy.',
+    },
   },
   required: ['estimate_id'],
 };
@@ -13675,6 +13769,9 @@ const buildFinancialDocumentMutationBody = (args: Record<string, unknown> | unde
     }
   }
   assignPublicLineItems(body, args);
+  if (Array.isArray(args?.['cost_line_items'])) {
+    body['cost_line_items'] = args['cost_line_items'];
+  }
   const attachmentFilePayload = buildAttachmentFilePayload(args);
   if (attachmentFilePayload) {
     body['attachment_file'] = attachmentFilePayload;
@@ -13709,6 +13806,9 @@ const buildPurchaseOrderMutationBody = (args: Record<string, unknown> | undefine
     }
   }
   assignPublicLineItems(body, args);
+  if (Array.isArray(args?.['cost_line_items'])) {
+    body['cost_line_items'] = args['cost_line_items'];
+  }
   const attachmentFilePayload = buildAttachmentFilePayload(args);
   if (attachmentFilePayload) {
     body['attachment_file'] = attachmentFilePayload;
@@ -23348,6 +23448,121 @@ export const crmDownloadEstimatePDFTool: McpTool = {
 
     const response = await reqContext.client.public.estimates.downloadPDF(estimateID, params, undefined);
     return asStoredBinaryDownloadResult(reqContext, response, 'estimate.pdf');
+  },
+};
+
+export const crmListEstimatePdfTemplatesTool: McpTool = {
+  metadata: {
+    resource: 'estimates',
+    operation: 'read',
+    tags: ['crm', 'estimates', 'pdf', 'templates'],
+    httpMethod: 'get',
+    httpPath: '/api/v2/public/estimates/pdf-templates',
+    operationId: 'public.estimates.pdfTemplates.list',
+  },
+  tool: {
+    name: 'list_estimate_pdf_templates',
+    title: 'List estimate PDF templates',
+    description:
+      'List available Estimate PDF templates in the current Sanka workspace so you can pick the client-branded template_select for download_estimate_pdf or send_estimate_email.',
+    inputSchema: ESTIMATE_PDF_TEMPLATES_LIST_INPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'List estimate PDF templates',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'List estimate PDF templates',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const language = readString(args?.['language']);
+    const payload = (await reqContext.client.get('/api/v2/public/estimates/pdf-templates', {
+      query: language ? { language } : undefined,
+    })) as Record<string, unknown>;
+    const data = readRecord(payload['data']) ?? payload;
+    const templates = Array.isArray(data['templates']) ? data['templates'] : [];
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Found ${templates.length} estimate PDF template(s).`,
+        },
+      ],
+      structuredContent: payload,
+    };
+  },
+};
+
+export const crmSendEstimateEmailTool: McpTool = {
+  metadata: {
+    resource: 'estimates',
+    operation: 'write',
+    tags: ['crm', 'estimates', 'messages', 'email', 'pdf'],
+    httpMethod: 'post',
+    httpPath: '/api/v2/public/estimates/{estimate_id}/email',
+    operationId: 'public.estimates.email',
+  },
+  tool: {
+    name: 'send_estimate_email',
+    title: 'Send estimate email',
+    description:
+      'Create a draft, send, or schedule an estimate PDF email from Sanka. Defaults to action="draft" so the owner can review the quote and attached Estimate PDF before releasing. Supports template_select for client-branded PDFs, replace_draft_message_id, send_draft_message_id, and schedule_draft_message_id.',
+    inputSchema: ESTIMATE_EMAIL_INPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Send estimate email',
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Send estimate email',
+    });
+    if (authError) {
+      return authError;
+    }
+
+    const estimateID = readString(args?.['estimate_id'] ?? args?.['estimateId']);
+    if (!estimateID) {
+      return asErrorResult('`estimate_id` is required.');
+    }
+    const effectiveArgs: Record<string, unknown> = {
+      ...args,
+      action: readString(args?.['action']) ?? 'draft',
+    };
+    const { body, query } = buildInvoiceEmailBody(effectiveArgs);
+    const response = (await reqContext.client.post(
+      `/api/v2/public/estimates/${encodeURIComponent(estimateID)}/email`,
+      {
+        body,
+        query,
+      },
+    )) as Record<string, unknown>;
+    const data = readRecord(response['data']) ?? response;
+    const status = readString(data['status']) ?? readString(body['action']) ?? 'draft';
+    const message = readString(data['message']) ?? `Estimate ${estimateID} email (${status}).`;
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: message,
+        },
+      ],
+      structuredContent: response,
+    };
   },
 };
 
