@@ -7,8 +7,10 @@ import {
   linkInquiryFeatureRequestTool,
   listFeatureRequestsTool,
   listInquiriesTool,
+  listInquiryAgentsTool,
   listInquiryKnowledgeTool,
   listInquiryPipelinesTool,
+  readInquiryAttachmentTool,
   replyInquiryTool,
   updateFeatureRequestTool,
   updateInquiryTool,
@@ -28,6 +30,9 @@ const INQ_42_FILTER = encodeURIComponent(
   ]),
 );
 const FR = 'fb-1';
+const ATTACHMENT = 'aa05173c-7a87-4e41-b724-bc61ec765dac';
+const IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
+const upload = { file_name: 'screen.png', content_base64: IMAGE };
 const THREAD = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const ES = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a';
 const OTHER_STAGE = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b';
@@ -76,7 +81,21 @@ const timeline = {
   items: [
     { kind: 'message', id: 'm0', role: 'requester', body: 'Hello' },
     { kind: 'message', id: 'm1', role: 'ai', body: 'Let me check.' },
-    { kind: 'message', id: 'm2', role: 'requester', body: 'Where is my refund?' },
+    {
+      kind: 'message',
+      id: 'm2',
+      role: 'requester',
+      body: 'Where is my refund?',
+      attachments: [
+        {
+          id: ATTACHMENT,
+          file_name: 'screen.png',
+          content_type: 'image/png',
+          size: 67,
+          download_url: `/api/v2/inquiries/${ID}/attachments/${ATTACHMENT}`,
+        },
+      ],
+    },
     {
       kind: 'note',
       id: 'm3',
@@ -143,11 +162,137 @@ const cases: Array<{
       inquiry: { requester: { identity_verified: true }, requester_context: { plan: 'pro' } },
       messages: [
         { id: 'm1', from: 'AI', internal: false },
-        { id: 'm2', from: 'requester', internal: false },
+        {
+          id: 'm2',
+          from: 'requester',
+          internal: false,
+          attachment_files: [
+            { id: ATTACHMENT, file_name: 'screen.png', content_type: 'image/png', size: 67 },
+          ],
+        },
         { id: 'm3', from: 'internal note', internal: true, author: 'Ken' },
       ],
       omitted_messages: 1,
     },
+  },
+  {
+    name: 'list_inquiries with a display id as the query returns that inquiry, archived or not',
+    tool: listInquiriesTool,
+    args: { query: 'inq-42' },
+    responses: [envelope({ items: [listItem], total: 1 }), envelope(detail)],
+    requests: [
+      { method: 'GET', url: `${API}/inquiries?filters=${INQ_42_FILTER}&include_archived=true&limit=1` },
+      { method: 'GET', url: `${API}/inquiries/${ID}` },
+    ],
+    structuredContent: {
+      inquiries: [{ id: ID, record_id: 'INQ-42', stage: 'In progress', account_external_id: 'acct-9' }],
+      total: 1,
+    },
+    text: ['INQ-42 "Refund for order 1001"', 'aiko@acme.test (Acme, acct-9)'],
+  },
+  {
+    name: 'list_inquiries with an id outside the workspace answers with no inquiry',
+    tool: listInquiriesTool,
+    args: { query: ID.toUpperCase() },
+    responses: [apiError(404, 'INQUIRY_NOT_FOUND', 'Inquiry not found.')],
+    requests: [{ method: 'GET', url: `${API}/inquiries/${ID}` }],
+    structuredContent: { inquiries: [], total: 0 },
+    text: ['No inquiry'],
+  },
+  {
+    name: 'read_inquiry_attachment shows an image from the inquiry attachment route',
+    tool: readInquiryAttachmentTool,
+    args: { inquiry_id: ID, attachment_id: ATTACHMENT },
+    responses: [
+      new Response(Buffer.from(IMAGE, 'base64'), {
+        headers: { 'Content-Type': 'image/png', 'Content-Disposition': 'inline; filename="screen.png"' },
+      }),
+    ],
+    requests: [{ method: 'GET', url: `${API}/inquiries/${ID}/attachments/${ATTACHMENT}` }],
+    structuredContent: { inquiry_id: ID, attachment_id: ATTACHMENT, file_name: 'screen.png' },
+  },
+  {
+    name: 'list_inquiry_agents falls back to the workspace users without the Inquiries settings permission',
+    tool: listInquiryAgentsTool,
+    args: { query: 'ops' },
+    responses: [
+      apiError(403, 'PERMISSION_DENIED', 'Forbidden'),
+      envelope([{ workspace_user_id: 'wu-1', user_id: 95, name: 'Ops', email: 'ops@sanka.test' }]),
+    ],
+    requests: [
+      { method: 'GET', url: `${API}/inquiries/settings/agents` },
+      { method: 'GET', url: `${API}/workspace-users?status=active&page_size=100&q=ops` },
+    ],
+    structuredContent: {
+      source: 'workspace_users',
+      agents: [{ user_id: 95, name: 'Ops', email: 'ops@sanka.test' }],
+    },
+  },
+  {
+    name: 'update_inquiry assigns by e-mail through the Inquiries agents',
+    tool: updateInquiryTool,
+    args: { inquiry_id: 'INQ-42', assignee: 'OPS@sanka.test' },
+    responses: [
+      envelope({ items: [listItem], total: 1 }),
+      envelope({
+        agents: [
+          { user_id: 12, name: 'Ken', email: 'ken@sanka.test', is_active: true },
+          { user_id: 95, name: 'Ops', email: 'ops@sanka.test', is_active: true, open_count: 3 },
+        ],
+      }),
+      envelope({ ...detail, assignee: { user_id: 95, name: 'Ops' } }),
+    ],
+    requests: [
+      { method: 'GET', url: `${API}/inquiries?filters=${INQ_42_FILTER}&include_archived=true&limit=1` },
+      { method: 'GET', url: `${API}/inquiries/settings/agents` },
+      { method: 'PATCH', url: `${API}/inquiries/${ID}`, body: { assignee_user_id: 95 } },
+    ],
+    text: ['assigned to Ops'],
+  },
+  {
+    name: 'an assignee e-mail nobody in the workspace has changes nothing',
+    tool: updateInquiryTool,
+    args: { inquiry_id: ID, assignee: 'nobody@else.test' },
+    responses: [envelope({ agents: [] })],
+    requests: [{ method: 'GET', url: `${API}/inquiries/settings/agents` }],
+    isError: true,
+    text: ['No user of this workspace has the e-mail nobody@else.test'],
+  },
+  {
+    name: 'a public reply with a file previews the file name and sends nothing',
+    tool: replyInquiryTool,
+    args: { inquiry_id: ID, attachments: [upload] },
+    responses: [envelope(detail)],
+    requests: [{ method: 'GET', url: `${API}/inquiries/${ID}` }],
+    structuredContent: { status: 'preview', sent: false, attachments: [{ file_name: 'screen.png' }] },
+    text: ['Attachments: screen.png.'],
+  },
+  {
+    name: 'an internal note with a file is posted as a form',
+    tool: replyInquiryTool,
+    args: {
+      inquiry_id: ID,
+      body: 'Customer screenshot',
+      visibility: 'internal',
+      attachments: [upload],
+      client_message_id: ATTACHMENT,
+    },
+    responses: [
+      envelope({ ...timeline.items[3], attachments: [{ id: ATTACHMENT, file_name: 'screen.png' }] }),
+    ],
+    requests: [
+      {
+        method: 'POST',
+        url: `${API}/inquiries/${ID}/messages`,
+        multipart: {
+          body: 'Customer screenshot',
+          visibility: 'internal',
+          client_message_id: ATTACHMENT,
+          files: { filename: 'screen.png', type: 'image/png', base64: IMAGE },
+        },
+      },
+    ],
+    structuredContent: { sent: true, item: { internal: true, attachment_files: [{ id: ATTACHMENT }] } },
   },
   {
     name: 'a public reply without confirm previews and sends nothing',
@@ -382,6 +527,14 @@ const cases: Array<{
     text: ['This workspace has not enabled Inquiries'],
   },
   {
+    name: 'get_capability_guidance sends Sanka staff working the support board to the inquiry tools',
+    tool: getCapabilityGuidanceTool,
+    args: { intent: 'Show my open tickets on the support board' },
+    responses: [],
+    requests: [],
+    structuredContent: { guidance: { intent_family: 'flow_inquiries' } },
+  },
+  {
     name: 'get_capability_guidance sends a customer inquiry about a login to the inquiry tools, not Sanka Bot',
     tool: getCapabilityGuidanceTool,
     args: { intent: 'Reply to the customer inquiry about a login error' },
@@ -414,6 +567,8 @@ describe('Inquiries tools', () => {
     expect(inquiryTools.map(({ tool }) => tool.name)).toEqual([
       'list_inquiries',
       'get_inquiry',
+      'read_inquiry_attachment',
+      'list_inquiry_agents',
       'reply_inquiry',
       'update_inquiry',
       'list_inquiry_pipelines',
