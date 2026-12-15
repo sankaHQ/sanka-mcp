@@ -1,9 +1,16 @@
 import { execFile } from 'node:child_process';
 
-import { readBinaryResponse } from './types';
+import { readRecord, readString } from './tool-factories';
+import { asErrorResult, readBinaryResponse, readContentDispositionFilename, ToolCallResult } from './types';
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_PDF_PAGE = 2147483647;
+
+export const UPLOAD_MAX_FILES = 5;
+// Base64 expands the files and must fit inside the HTTP MCP JSON body limit (16 MiB).
+const UPLOAD_MAX_BYTES = 8 * 1024 * 1024;
+const UPLOAD_MAX_BASE64_LENGTH = Math.ceil(UPLOAD_MAX_BYTES / 3) * 4;
 
 export const supportAttachmentMime = (bytes: Buffer): string | undefined => {
   const header = bytes.subarray(0, 12);
@@ -79,4 +86,107 @@ export const readSupportAttachment = async (
       error: `Could not render PDF page ${page}. Check the page number or open the PDF in the Sanka ticket.`,
     };
   }
+};
+
+// The `page` input of an attachment reader: a PDF page, default 1.
+export const ATTACHMENT_PAGE_SCHEMA = {
+  type: 'integer',
+  minimum: 1,
+  maximum: MAX_PDF_PAGE,
+  description: 'PDF page, starting at 1 (default 1).',
+};
+
+export const readAttachmentPage = (value: unknown): number | ToolCallResult => {
+  const page = value ?? 1;
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > MAX_PDF_PAGE) {
+    return asErrorResult('`page` must be a positive PDF page number.');
+  }
+  return page;
+};
+
+// A downloaded attachment as a tool result: the image itself, or one PDF page rendered as an image.
+export const attachmentPreviewResult = async (
+  response: Response,
+  attachmentId: string,
+  page: number,
+  extra: Record<string, unknown> = {},
+): Promise<ToolCallResult> => {
+  const preview = await readSupportAttachment(response, page);
+  if ('error' in preview) return asErrorResult(preview.error);
+  const fileName =
+    readContentDispositionFilename(response.headers.get('content-disposition')) ?? 'attachment';
+  const message = preview.pdf ? `${fileName}, PDF page ${page}.` : fileName;
+  return {
+    content: [
+      { type: 'text', text: message },
+      { type: 'image', mimeType: preview.mimeType, data: preview.bytes.toString('base64') },
+    ],
+    structuredContent: {
+      ...extra,
+      attachment_id: attachmentId,
+      file_name: fileName,
+      size: preview.size,
+      ...(preview.pdf ? { page } : undefined),
+      message,
+    },
+  };
+};
+
+export type UploadAttachment = { fileName: string; bytes: Buffer; mimeType: string };
+
+// The `attachments` input of a reply: original file bytes, never a path or a chat attachment name.
+export const UPLOAD_ATTACHMENTS_SCHEMA = {
+  type: 'array',
+  minItems: 1,
+  maxItems: UPLOAD_MAX_FILES,
+  description: 'Optional PDF, PNG, JPEG, GIF or WebP files (8 MiB total before base64 encoding).',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['file_name', 'content_base64'],
+    properties: {
+      file_name: { type: 'string', minLength: 1, maxLength: 255 },
+      content_base64: {
+        type: 'string',
+        minLength: 1,
+        maxLength: UPLOAD_MAX_BASE64_LENGTH,
+        description:
+          'Original file bytes as base64 without a data URL prefix. A local path or chat attachment name alone cannot supply the bytes.',
+      },
+    },
+  },
+};
+
+// The files of an `attachments` input, or why they cannot be sent.
+export const readUploadAttachments = (value: unknown): UploadAttachment[] | string => {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > UPLOAD_MAX_FILES) return 'Pass up to five attachments.';
+  const files: UploadAttachment[] = [];
+  let size = 0;
+  for (const [index, input] of value.entries()) {
+    const attachment = readRecord(input);
+    const fileName = readString(attachment?.['file_name'])?.trim();
+    if (
+      !fileName ||
+      fileName.length > 255 ||
+      /[\p{Cc}/\\]/u.test(fileName) ||
+      fileName === '.' ||
+      fileName === '..'
+    ) {
+      return `Attachment ${index + 1} needs a file name without a path.`;
+    }
+    const encoded = readString(attachment?.['content_base64']);
+    if (!encoded) return `Pass the original base64 bytes for "${fileName}".`;
+    if (encoded.length > UPLOAD_MAX_BASE64_LENGTH) return 'Attachments must total at most 8 MiB.';
+    const bytes = Buffer.from(encoded, 'base64');
+    if (!bytes.length || bytes.toString('base64') !== encoded) {
+      return `"${fileName}" must contain valid base64 file data.`;
+    }
+    size += bytes.length;
+    if (size > UPLOAD_MAX_BYTES) return 'Attachments must total at most 8 MiB.';
+    const mimeType = supportAttachmentMime(bytes);
+    if (!mimeType) return `"${fileName}" must be a PDF, PNG, JPEG, GIF or WebP file.`;
+    files.push({ fileName, bytes, mimeType });
+  }
+  return files;
 };

@@ -3,12 +3,22 @@
 // Inquiries live in Messages next to the provider threads (Gmail, Outlook, SMS, LINE, WhatsApp);
 // update_workspace_message_thread moves a provider thread through the same stages and external
 // statuses (PATCH /api/v2/workspace/messages/inbox/items/message/{id}).
+// Sanka's own support runs on Inquiries too: Sanka staff work the tickets customers open in Sanka as
+// inquiries of Sanka's workspace with these tools, under that workspace's Inquiries permissions.
 // Inquiries are not Flow Tickets (internal work tracking, the ticket tools), Sanka Bot tickets (IT
 // requests, desk_*) or the user's own Sanka Support tickets (support_*). Model keys are never readable
 // or writable here.
 import { createHash, randomUUID } from 'node:crypto';
 
 import { envelopeData, readApiFailure } from './desk-tools';
+import {
+  ATTACHMENT_PAGE_SCHEMA,
+  attachmentPreviewResult,
+  readAttachmentPage,
+  readUploadAttachments,
+  UPLOAD_ATTACHMENTS_SCHEMA,
+  type UploadAttachment,
+} from './support-attachments';
 import { readRecord, readString } from './tool-factories';
 import { requireAuthentication } from './tool-auth';
 import { asErrorResult, McpRequestContext, McpTool, ToolCallResult } from './types';
@@ -18,6 +28,8 @@ type JsonRecord = Record<string, unknown>;
 
 const PATH = '/api/v2/inquiries';
 const INBOX_PATH = '/api/v2/workspace/messages/inbox';
+const AGENTS_PATH = `${PATH}/settings/agents`;
+const WORKSPACE_USERS_PATH = '/api/v2/workspace-users';
 const KNOWLEDGE_PATH = `${PATH}/settings/knowledge`;
 const FEATURE_REQUESTS_PATH = `${PATH}/feature-requests`;
 
@@ -42,7 +54,10 @@ const FEATURE_REQUEST_STATUSES = [
 ] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DISPLAY_ID = /^(?:INQ-|#)?(\d{1,9})$/i;
-const ASSIGNEE = /^(?:me|unassigned|\d{1,12})$/;
+// A list query that names one inquiry: its UUID or a prefixed display id (bare digits stay a text
+// search, since account identifiers such as a Sanka workspace code are digits too).
+const PREFIXED_DISPLAY_ID = /^(?:INQ-|#)(\d{1,9})$/i;
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
 const OUTPUT_SCHEMA = {
   type: 'object' as const,
@@ -89,7 +104,12 @@ const ERROR_HINTS: Record<string, string> = {
   INQUIRY_EXTERNAL_STATUS_NOT_FOUND: 'Take external_status_id from list_inquiry_pipelines.',
   INQUIRY_PIPELINE_NOT_FOUND:
     'Take pipeline ids from list_inquiry_pipelines (ticket pipelines from list_ticket_pipelines).',
-  INQUIRY_ASSIGNEE_NOT_MEMBER: 'The assignee must be a user of this workspace.',
+  INQUIRY_ASSIGNEE_NOT_MEMBER:
+    'The assignee must be a user of this workspace; list_inquiry_agents lists who inquiries can be assigned to.',
+  INQUIRY_ATTACHMENT_NOT_FOUND:
+    'Take attachment ids from attachment_files in get_inquiry; the file may have been removed.',
+  INQUIRY_TOO_MANY_ATTACHMENTS: 'Attach at most five files to one message.',
+  INQUIRY_ATTACHMENT_TOO_LARGE: 'Send a smaller file.',
   FEATURE_REQUEST_NOT_FOUND: 'list_feature_requests lists the feature request ids.',
   MESSAGE_STAGE_NOT_FOUND: 'Pass a stage of this workspace by name, internal value or id.',
   MESSAGE_EXTERNAL_STATUS_NOT_FOUND: 'Pass an external status of this workspace by name or id.',
@@ -219,17 +239,106 @@ const connectedUserId = async (reqContext: McpRequestContext): Promise<number | 
     : asErrorResult('Could not resolve "me" to the connected Sanka user.');
 };
 
-// "unassigned" is null, digits a user id, "me" the connected user; undefined when not passed.
-const readAssignee = (args: ToolArgs): 'me' | number | null | undefined | ToolCallResult => {
+type AssigneeRef = 'me' | number | null | { email: string };
+
+// "unassigned" is null, digits a user id, "me" the connected user, an e-mail a person to look up;
+// undefined when not passed.
+const readAssignee = (args: ToolArgs): AssigneeRef | undefined | ToolCallResult => {
   if (args?.['assignee'] === undefined) return undefined;
-  const assignee = readString(args['assignee'])?.toLowerCase();
+  const assignee = readString(args['assignee'])?.trim().toLowerCase();
   if (assignee === 'unassigned') return null;
   if (assignee === 'me') return 'me';
   if (assignee && /^\d{1,12}$/.test(assignee)) return Number(assignee);
-  return asErrorResult('`assignee` must be "me", a user id or "unassigned".');
+  if (assignee && assignee.length <= 320 && EMAIL.test(assignee)) return { email: assignee };
+  return asErrorResult('`assignee` must be "me", a user id, an e-mail address or "unassigned".');
 };
 const isToolResult = (value: unknown): value is ToolCallResult =>
   !!value && typeof value === 'object' && 'content' in value;
+
+const ASSIGNEE_SCHEMA = (description: string) => ({ type: 'string', maxLength: 320, description });
+
+type AssignableUser = {
+  user_id: number;
+  name: string | null;
+  email: string | null;
+  is_active: boolean;
+  open_count?: number | null;
+  max_open?: number | null;
+};
+
+const isForbidden = (error: unknown): boolean =>
+  (readApiFailure(error)?.status ?? readRecord(error)?.['status']) === 403;
+
+const matchesQuery = (user: AssignableUser, query: string | undefined): boolean =>
+  !query ||
+  [user.name, user.email, String(user.user_id)].some((value) =>
+    (value ?? '').toLowerCase().includes(query.toLowerCase()),
+  );
+
+// Who an inquiry can be assigned to: the Inquiries agents (round-robin list, needs the Inquiries
+// settings permission), or else the workspace's active users, which any assignee may be.
+const readAssignables = async (
+  reqContext: McpRequestContext,
+  query?: string,
+): Promise<{ source: 'inquiry_agents' | 'workspace_users'; users: AssignableUser[] }> => {
+  try {
+    const data = envelopeData(await reqContext.client.get(AGENTS_PATH));
+    const users = records(data['agents'])
+      .flatMap((agent): AssignableUser[] =>
+        typeof agent['user_id'] === 'number' ?
+          [
+            {
+              user_id: agent['user_id'],
+              name: readString(agent['name']) ?? null,
+              email: readString(agent['email']) ?? null,
+              is_active: agent['is_active'] === true,
+              open_count: typeof agent['open_count'] === 'number' ? agent['open_count'] : null,
+              max_open: typeof agent['max_open'] === 'number' ? agent['max_open'] : null,
+            },
+          ]
+        : [],
+      )
+      .filter((user) => matchesQuery(user, query));
+    return { source: 'inquiry_agents', users };
+  } catch (error) {
+    if (!isForbidden(error)) throw error;
+  }
+  const response = readRecord(
+    await reqContext.client.get(WORKSPACE_USERS_PATH, {
+      query: { status: 'active', page_size: 100, ...(query ? { q: query } : undefined) },
+    }),
+  );
+  const users = records(response?.['data']).flatMap((member): AssignableUser[] =>
+    typeof member['user_id'] === 'number' ?
+      [
+        {
+          user_id: member['user_id'],
+          name: readString(member['name']) ?? null,
+          email: readString(member['email']) ?? null,
+          is_active: member['login_blocked'] !== true,
+        },
+      ]
+    : [],
+  );
+  return { source: 'workspace_users', users };
+};
+
+// The auth user id (or null for unassigned) an assignee reference names.
+const resolveAssignee = async (
+  reqContext: McpRequestContext,
+  ref: AssigneeRef,
+): Promise<number | null | ToolCallResult> => {
+  if (ref === null || typeof ref === 'number') return ref;
+  if (ref === 'me') return connectedUserId(reqContext);
+  const { users } = await readAssignables(reqContext, ref.email);
+  const user = users.find((candidate) => candidate.email?.toLowerCase() === ref.email);
+  return (
+    user?.user_id ??
+    asErrorResult(
+      `No user of this workspace has the e-mail ${ref.email}; list_inquiry_agents lists who inquiries can be assigned to.`,
+    )
+  );
+};
 
 // An external status id, or "stage" to follow the stage again (null on the API).
 const EXTERNAL_STATUS_ID = new RegExp(`^(?:stage|${UUID.source.slice(1, -1)})$`, 'i');
@@ -324,9 +433,24 @@ const timelineItem = (item: JsonRecord): JsonRecord => {
       at: item['created_at'] ?? null,
     };
   }
-  const attachments = records(item['attachments'])
+  const files = records(item['attachments']);
+  const attachments = files
     .map((file) => readString(file['file_name']))
     .filter((name): name is string => !!name);
+  // Ids for read_inquiry_attachment; the API's download_url is internal to the web app.
+  const attachmentFiles = files.flatMap((file) => {
+    const id = readString(file['id']);
+    return id ?
+        [
+          {
+            id,
+            file_name: readString(file['file_name']) || id,
+            content_type: readString(file['content_type']) ?? '',
+            size: file['size'] ?? null,
+          },
+        ]
+      : [];
+  });
   return {
     kind,
     id: readString(item['id']),
@@ -336,10 +460,73 @@ const timelineItem = (item: JsonRecord): JsonRecord => {
     body: readString(item['body']) ?? '',
     at: item['created_at'] ?? null,
     ...(attachments.length ? { attachments } : undefined),
+    ...(attachmentFiles.length ? { attachment_files: attachmentFiles } : undefined),
   };
 };
 
 const labelOf = (row: JsonRecord): string => `${row['record_id'] ?? row['id']} "${clip(row['title'])}"`;
+
+// "who (account, account id)" for a list line.
+const requesterLabel = (row: JsonRecord): string => {
+  const account = [row['account_name'], row['account_external_id']].filter(Boolean).join(', ');
+  return `${row['requester_email'] ?? row['requester_name'] ?? '?'}${account ? ` (${account})` : ''}`;
+};
+
+// A list row from the record read, for a list query that names one inquiry.
+const detailRow = (detail: JsonRecord): JsonRecord => {
+  const stage = readRecord(detail['stage']);
+  const status = readRecord(detail['external_status']);
+  const assignee = readRecord(detail['assignee']);
+  const requester = readRecord(detail['requester']) ?? {};
+  const account = readRecord(detail['account']) ?? {};
+  return {
+    id: detail['id'],
+    record_id: detail['record_id'],
+    title: detail['title'],
+    stage: stage?.['name'] ?? null,
+    stage_id: stage?.['id'] ?? null,
+    external_status: status?.['name'] ?? null,
+    external_status_id: status?.['id'] ?? null,
+    priority: detail['priority'],
+    assignee: assignee ? userName(assignee) : null,
+    assignee_user_id: assignee?.['user_id'] ?? null,
+    requester_name: requester['name'] ?? null,
+    requester_email: requester['email'] ?? null,
+    account_name: account['name'] ?? null,
+    account_external_id: account['external_id'] ?? null,
+    channel_id: detail['channel_id'],
+    closed_for_requester: detail['closed_for_requester'],
+    needs_human: detail['needs_human'],
+    has_unread: false,
+    archived: detail['archived'],
+    last_message_at: detail['last_message_at'],
+    updated_at: detail['updated_at'],
+  };
+};
+
+// list_inquiries for a UUID or INQ-n: that inquiry (archived too), or none.
+const listOneInquiry = async (reqContext: McpRequestContext, ref: string): Promise<ToolCallResult> => {
+  const id = await resolveInquiryId(reqContext, { inquiry_id: ref });
+  let row: JsonRecord | undefined;
+  if (typeof id === 'string') {
+    try {
+      row = detailRow(inquiryDetail(envelopeData(await reqContext.client.get(inquiryPath(id)))));
+    } catch (error) {
+      if (readApiFailure(error)?.status !== 404 && readRecord(error)?.['status'] !== 404) throw error;
+    }
+  }
+  if (!row) {
+    return result({ inquiries: [], total: 0, page: 1, has_more: false }, [
+      `No inquiry ${ref} in this workspace.`,
+    ]);
+  }
+  return result({ inquiries: [row], total: 1, page: 1, has_more: false }, [
+    `1 inquiry:`,
+    `- ${labelOf(row)} · ${row['stage'] ?? 'no stage'} · requester sees ${
+      row['external_status'] ?? '?'
+    } · ${requesterLabel(row)} · ${row['assignee'] ?? 'unassigned'} · id ${row['id']}`,
+  ]);
+};
 
 // ---------------------------------------------------------------- reads
 
@@ -347,7 +534,7 @@ export const listInquiriesTool = defineInquiryTool({
   name: 'list_inquiries',
   title: 'List inquiries',
   description:
-    "List the workspace's Inquiries, the conversations its own customers start through Sanka's channels (chat widget, hosted link, e-mail, API or in-app); they appear in Messages next to the Gmail, Outlook, SMS, LINE and WhatsApp threads (list_workspace_messages). Newest activity first: display id, title, stage, the status the requester sees, priority, assignee, requester and account. Filter by stage_id or external_status_id (from list_inquiry_pipelines), assignee, the host's account or requester identifier, channel, priority or text. Not for Flow ticket records (list_tickets), Sanka Bot IT requests (desk_*) or the user's own Sanka Support tickets (support_*).",
+    "List the workspace's Inquiries, the conversations its own customers start through Sanka's channels (chat widget, hosted link, e-mail, API or in-app); they appear in Messages next to the Gmail, Outlook, SMS, LINE and WhatsApp threads (list_workspace_messages). Newest activity first: display id, title, stage, the status the requester sees, priority, assignee, requester and account. A query that is an inquiry id (UUID) or display id (INQ-42) returns that inquiry, archived or not. Filter by stage_id or external_status_id (from list_inquiry_pipelines), assignee, the host's account or requester identifier, channel, priority or text. To count, pass limit 1 and read total (per stage: one call per stage_id). In Sanka's own workspace these are the Sanka Support tickets customers open in Sanka: account_external_id is the asking customer's Sanka workspace code (such as 76604258) and the account is that workspace. Not for Flow ticket records (list_tickets) or Sanka Bot IT requests (desk_*); a user's own tickets with Sanka Support, seen as the customer, are support_list_my_tickets.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: PATH,
@@ -358,21 +545,19 @@ export const listInquiriesTool = defineInquiryTool({
       query: {
         type: 'string',
         maxLength: 200,
-        description: 'Text in the title, requester name or e-mail, account, identifiers, or an INQ number.',
+        description:
+          'Text in the title, requester name or e-mail, account or identifiers; or an inquiry id (UUID) or display id (INQ-42) to fetch that one inquiry.',
       },
       stage_id: UUID_SCHEMA('A stage id from list_inquiry_pipelines.'),
       external_status_id: UUID_SCHEMA(
         'An external (requester-facing) status id from list_inquiry_pipelines.',
       ),
-      assignee: {
-        type: 'string',
-        maxLength: 20,
-        description: '"me", "unassigned" or a user id.',
-      },
+      assignee: ASSIGNEE_SCHEMA('"me", "unassigned", a user id or an e-mail address.'),
       account_external_id: {
         type: 'string',
         maxLength: 255,
-        description: "The host's own account (customer company) identifier.",
+        description:
+          "The host's own account (customer company) identifier; in Sanka's own workspace, the asking customer's Sanka workspace code.",
       },
       requester_external_id: {
         type: 'string',
@@ -392,6 +577,8 @@ export const listInquiriesTool = defineInquiryTool({
     },
   },
   run: async (reqContext, args) => {
+    const text = readString(args?.['query'])?.trim() ?? '';
+    if (UUID.test(text) || PREFIXED_DISPLAY_ID.test(text)) return listOneInquiry(reqContext, text);
     const query: Record<string, string | number | boolean> = {
       page: clampInt(args?.['page'], 1, 10000),
       page_size: clampInt(args?.['limit'], 25, LIST_MAX),
@@ -407,11 +594,15 @@ export const listInquiriesTool = defineInquiryTool({
       const value = readString(args?.[arg]);
       if (value) query[param] = value;
     }
-    const assignee = readString(args?.['assignee'])?.toLowerCase();
-    if (assignee) {
-      if (!ASSIGNEE.test(assignee))
-        return asErrorResult('`assignee` must be "me", "unassigned" or a user id.');
-      query['assignee_id'] = assignee;
+    const assignee = readAssignee(args);
+    if (isToolResult(assignee)) return assignee;
+    if (assignee !== undefined) {
+      if (assignee === 'me') query['assignee_id'] = 'me';
+      else {
+        const userId = await resolveAssignee(reqContext, assignee);
+        if (isToolResult(userId)) return userId;
+        query['assignee_id'] = userId === null ? 'unassigned' : String(userId);
+      }
     }
     const priority = pickEnum(args?.['priority'], PRIORITIES);
     if (priority) query['priority'] = priority;
@@ -429,11 +620,9 @@ export const listInquiriesTool = defineInquiryTool({
             (row) =>
               `- ${labelOf(row)} · ${row['stage'] ?? 'no stage'} · requester sees ${
                 row['external_status'] ?? '?'
-              } · ${row['requester_email'] ?? row['requester_name'] ?? '?'}${
-                row['account_name'] ? ` (${row['account_name']})` : ''
-              } · ${row['assignee'] ?? 'unassigned'}${row['has_unread'] ? ' · unread' : ''} · id ${
-                row['id']
-              }`,
+              } · ${requesterLabel(row)} · ${row['assignee'] ?? 'unassigned'}${
+                row['has_unread'] ? ' · unread' : ''
+              } · id ${row['id']}`,
           ),
           ...(hasMore ? [`More on page ${page + 1}.`] : []),
         ]
@@ -446,7 +635,7 @@ export const getInquiryTool = defineInquiryTool({
   name: 'get_inquiry',
   title: 'Get an inquiry',
   description:
-    "Read one inquiry: stage and the status the requester sees, priority, assignee, the requester's identity (and whether it was verified), account, the context the host's app sent, the page it came from, custom fields, linked feature requests, and the conversation with internal notes marked internal: true (latest messages, trimmed to max_messages). Requesters never see internal notes or stages.",
+    "Read one inquiry: stage and the status the requester sees, priority, assignee, the requester's identity (and whether it was verified), account, the context the host's app sent, the page it came from, custom fields, linked feature requests, and the conversation with internal notes marked internal: true (latest messages, trimmed to max_messages), with event history (stage, status and assignee changes). Files on messages and notes are listed under attachment_files; read one with read_inquiry_attachment. inquiry_id is the UUID or the display id (INQ-42). In Sanka's own workspace the account is the asking customer's Sanka workspace and requester_context carries its details. Requesters never see internal notes or stages.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: `${PATH}/{inquiry_id}`,
@@ -491,6 +680,80 @@ export const getInquiryTool = defineInquiryTool({
       }; internal notes are marked internal.`,
     ];
     return result({ inquiry, messages, omitted_messages: omitted }, lines);
+  },
+});
+
+export const readInquiryAttachmentTool = defineInquiryTool({
+  name: 'read_inquiry_attachment',
+  title: 'Read an inquiry attachment',
+  description:
+    'Read one PDF or image file from an inquiry message or internal note. Pass the inquiry and an attachment_files[].id from get_inquiry. Images are shown directly (PNG, JPEG, GIF or WebP up to 4 MiB). PDFs up to 25 MiB are rendered one page at a time, including scans. Start with page 1.',
+  operation: 'read',
+  httpMethod: 'get',
+  httpPath: `${PATH}/{inquiry_id}/attachments/{attachment_id}`,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['inquiry_id', 'attachment_id'],
+    properties: {
+      inquiry_id: INQUIRY_ID_SCHEMA,
+      attachment_id: UUID_SCHEMA('An attachment_files[].id from get_inquiry.'),
+      page: ATTACHMENT_PAGE_SCHEMA,
+    },
+  },
+  run: async (reqContext, args) => {
+    const attachmentId = readString(args?.['attachment_id']);
+    if (!attachmentId || !UUID.test(attachmentId)) {
+      return asErrorResult('`attachment_id` must be an attachment_files[].id from get_inquiry.');
+    }
+    const page = readAttachmentPage(args?.['page']);
+    if (typeof page !== 'number') return page;
+    const id = await resolveInquiryId(reqContext, args);
+    if (typeof id !== 'string') return id;
+    const response = await reqContext.client
+      .get(`${inquiryPath(id)}/attachments/${encodeURIComponent(attachmentId)}`)
+      .asResponse();
+    return attachmentPreviewResult(response, attachmentId, page, { inquiry_id: id });
+  },
+});
+
+export const listInquiryAgentsTool = defineInquiryTool({
+  name: 'list_inquiry_agents',
+  title: 'List inquiry agents',
+  description:
+    "List who inquiries can be assigned to: user id, name, e-mail, whether they take new inquiries (round-robin) and their open inquiries. These are the workspace's Inquiries agents, which needs the Inquiries settings permission; without it, the workspace's active users are listed instead (any of them can be an assignee). Pass a user id or e-mail as assignee to update_inquiry or list_inquiries.",
+  operation: 'read',
+  httpMethod: 'get',
+  httpPath: AGENTS_PATH,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      query: { type: 'string', maxLength: 200, description: 'Part of a name or e-mail address.' },
+    },
+  },
+  run: async (reqContext, args) => {
+    const query = readString(args?.['query'])?.trim() || undefined;
+    const { source, users } = await readAssignables(reqContext, query);
+    const lines =
+      users.length ?
+        [
+          source === 'inquiry_agents' ?
+            `${users.length} Inquiries agent(s):`
+          : `${users.length} active workspace user(s) (the Inquiries agent list needs the Inquiries settings permission):`,
+          ...users.map(
+            (user) =>
+              `- ${user.name ?? user.email ?? user.user_id}${
+                user.email ? ` <${user.email}>` : ''
+              } · user id ${user.user_id}${
+                source === 'inquiry_agents' ?
+                  ` · ${user.is_active ? 'takes new inquiries' : 'paused'} · ${user.open_count ?? 0} open`
+                : ''
+              }`,
+          ),
+        ]
+      : ['No one matches.'];
+    return result({ source, agents: users }, lines);
   },
 });
 
@@ -633,22 +896,50 @@ export const listInquiryKnowledgeTool = defineInquiryTool({
 // duplicate: true), and the same text sent again later gets a new preview, token and id.
 const CONFIRMATION_TOKEN = /^iqr_([0-9a-f]{32})_([0-9a-f]{32})$/;
 
-const replyDigest = (inquiryId: string, body: string, messageHex: string): string =>
+// Files are bound by name and content hash; a reply without files keeps the original digest.
+const filesFingerprint = (files: UploadAttachment[]): string[][] =>
+  files.map(({ fileName, bytes }) => [fileName, createHash('sha256').update(bytes).digest('hex')]);
+
+const replyDigest = (
+  inquiryId: string,
+  body: string,
+  messageHex: string,
+  files: UploadAttachment[],
+): string =>
   createHash('sha256')
-    .update(JSON.stringify(['mcp-inquiry-reply', inquiryId, 'public', body, messageHex]))
+    .update(
+      JSON.stringify([
+        'mcp-inquiry-reply',
+        inquiryId,
+        'public',
+        body,
+        messageHex,
+        ...(files.length ? [filesFingerprint(files)] : []),
+      ]),
+    )
     .digest('hex')
     .slice(0, 32);
 
-const confirmationToken = (inquiryId: string, body: string): { token: string; messageId: string } => {
+const confirmationToken = (
+  inquiryId: string,
+  body: string,
+  files: UploadAttachment[],
+): { token: string; messageId: string } => {
   const messageId = randomUUID();
   const hex = messageId.replace(/-/g, '');
-  return { token: `iqr_${hex}_${replyDigest(inquiryId, body, hex)}`, messageId };
+  return { token: `iqr_${hex}_${replyDigest(inquiryId, body, hex, files)}`, messageId };
 };
 
-// The client_message_id a token was issued for, or undefined when it was not issued for this text.
-const confirmedMessageId = (token: string, inquiryId: string, body: string): string | undefined => {
+// The client_message_id a token was issued for, or undefined when it was not issued for this text
+// and these files.
+const confirmedMessageId = (
+  token: string,
+  inquiryId: string,
+  body: string,
+  files: UploadAttachment[],
+): string | undefined => {
   const [, hex, digest] = CONFIRMATION_TOKEN.exec(token) ?? [];
-  if (!hex || digest !== replyDigest(inquiryId, body, hex)) return undefined;
+  if (!hex || digest !== replyDigest(inquiryId, body, hex, files)) return undefined;
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
@@ -656,7 +947,7 @@ export const replyInquiryTool = defineInquiryTool({
   name: 'reply_inquiry',
   title: 'Reply to an inquiry',
   description:
-    'Add a message to an inquiry. visibility public (the default) sends it to the requester as the workspace (in the widget and by e-mail) and cannot be unsent: a call without confirm only returns a preview with the recipient and a confirmation_token. Show the preview to the user and, only after they approve that exact text, call again with the same inquiry_id and body, confirm: true and the confirmation_token. Retrying with the same token never sends twice (the result says duplicate: true); to send the same text again later, preview again. visibility internal adds an internal note that never leaves the workspace and needs no preview; pass client_message_id to make its retry safe.',
+    'Add a message to an inquiry, by its UUID or display id (INQ-42). visibility public (the default) sends it to the requester as the workspace (in the widget, by e-mail or on the channel it came from) and cannot be unsent: a call without confirm only returns a preview with the recipient and a confirmation_token. Show the preview to the user and, only after they approve that exact text and files, call again with the same inquiry_id, body and attachments, confirm: true and the confirmation_token. Retrying with the same token never sends twice (the result says duplicate: true); to send the same text again later, preview again. visibility internal adds an internal note that never leaves the workspace and needs no preview; pass client_message_id to make its retry safe. To include files (on a reply or a note), pass their original base64 bytes in attachments; files on a note stay internal.',
   operation: 'write',
   httpMethod: 'post',
   httpPath: `${PATH}/{inquiry_id}/messages`,
@@ -664,10 +955,17 @@ export const replyInquiryTool = defineInquiryTool({
   inputSchema: {
     type: 'object',
     additionalProperties: false,
-    required: ['inquiry_id', 'body'],
+    required: ['inquiry_id'],
+    anyOf: [{ required: ['body'] }, { required: ['attachments'] }],
     properties: {
       inquiry_id: INQUIRY_ID_SCHEMA,
-      body: { type: 'string', minLength: 1, maxLength: BODY_MAX_LENGTH, description: 'The message text.' },
+      body: {
+        type: 'string',
+        minLength: 1,
+        maxLength: BODY_MAX_LENGTH,
+        description: 'The message text. Optional when there are attachments.',
+      },
+      attachments: UPLOAD_ATTACHMENTS_SCHEMA,
       visibility: {
         type: 'string',
         enum: [...VISIBILITIES],
@@ -681,7 +979,7 @@ export const replyInquiryTool = defineInquiryTool({
       confirmation_token: {
         type: 'string',
         pattern: CONFIRMATION_TOKEN.source,
-        description: "The preview's confirmation_token for this inquiry and exact body.",
+        description: "The preview's confirmation_token for this inquiry, exact body and files.",
       },
       client_message_id: {
         type: 'string',
@@ -693,9 +991,16 @@ export const replyInquiryTool = defineInquiryTool({
   },
   run: async (reqContext, args) => {
     const body = readString(args?.['body']) ?? '';
-    if (!body || body.length > BODY_MAX_LENGTH) {
-      return asErrorResult(`\`body\` must be 1 to ${BODY_MAX_LENGTH} characters.`);
+    const files = readUploadAttachments(args?.['attachments']);
+    if (typeof files === 'string') return asErrorResult(files);
+    if (body.length > BODY_MAX_LENGTH || (!body && !files.length)) {
+      return asErrorResult(`Pass a \`body\` of 1 to ${BODY_MAX_LENGTH} characters, attachments, or both.`);
     }
+    const fileList = files.map(({ fileName, mimeType, bytes }) => ({
+      file_name: fileName,
+      content_type: mimeType,
+      size: bytes.length,
+    }));
     const visibility =
       args?.['visibility'] === undefined ? 'public' : pickEnum(args['visibility'], VISIBILITIES);
     if (!visibility) return asErrorResult('`visibility` must be public or internal.');
@@ -717,7 +1022,7 @@ export const replyInquiryTool = defineInquiryTool({
         const inquiry = inquiryDetail(envelopeData(await reqContext.client.get(inquiryPath(id))));
         const requester = readRecord(inquiry['requester']) ?? {};
         const recipient = readString(requester['email']) ?? readString(requester['name']) ?? 'the requester';
-        const preview = confirmationToken(id, body);
+        const preview = confirmationToken(id, body, files);
         return result(
           {
             ok: true,
@@ -726,28 +1031,40 @@ export const replyInquiryTool = defineInquiryTool({
             inquiry_id: id,
             recipient,
             body,
+            ...(fileList.length ? { attachments: fileList } : undefined),
             confirmation_token: preview.token,
           },
           [
             `Preview only; nothing was sent. Reply to ${labelOf(inquiry)} for ${recipient}:`,
-            body,
-            'Show this to the user. Only after they approve this exact text, call again with the same body, confirm: true and this confirmation_token.',
+            ...(body ? [body] : []),
+            ...(fileList.length ?
+              [`Attachments: ${fileList.map((file) => file.file_name).join(', ')}.`]
+            : []),
+            'Show this to the user. Only after they approve this exact text and files, call again with the same body and attachments, confirm: true and this confirmation_token.',
           ],
         );
       }
-      const confirmed = confirmedMessageId(token ?? '', id, body);
+      const confirmed = confirmedMessageId(token ?? '', id, body, files);
       if (!confirmed) {
         return asErrorResult(
-          'Nothing was sent: the confirmation_token was not issued for this inquiry and text. Preview the reply again and ask the user to approve it.',
+          'Nothing was sent: the confirmation_token was not issued for this inquiry, text and files. Preview the reply again and ask the user to approve it.',
         );
       }
       messageId = confirmed;
     }
+    let requestBody: FormData | JsonRecord = { body, visibility, client_message_id: messageId };
+    if (files.length) {
+      const form = new FormData();
+      form.append('body', body);
+      form.append('visibility', visibility);
+      form.append('client_message_id', messageId);
+      for (const { fileName, bytes, mimeType } of files) {
+        form.append('files', new Blob([bytes], { type: mimeType }), fileName);
+      }
+      requestBody = form;
+    }
     const item = envelopeData(
-      await reqContext.client.post(`${inquiryPath(id)}/messages`, {
-        body: { body, visibility, client_message_id: messageId },
-        maxRetries: 0,
-      }),
+      await reqContext.client.post(`${inquiryPath(id)}/messages`, { body: requestBody, maxRetries: 0 }),
     );
     const duplicate = item['duplicate'] === true;
     return result(
@@ -772,7 +1089,7 @@ export const updateInquiryTool = defineInquiryTool({
   name: 'update_inquiry',
   title: 'Update an inquiry',
   description:
-    'Change an inquiry\'s stage (stage_id from list_inquiry_pipelines; the requester then sees that stage\'s external status), the external status the requester sees (external_status_id from list_inquiry_pipelines, kept until the next stage move, or "stage" to follow the stage again), assignee ("me", a user id, or "unassigned"), priority (or "none"), title, custom field values (by custom field id) or whether it is closed for the requester. Only the fields passed change.',
+    'Change an inquiry\'s stage (stage_id from list_inquiry_pipelines; the requester then sees that stage\'s external status), the external status the requester sees (external_status_id from list_inquiry_pipelines, kept until the next stage move, or "stage" to follow the stage again), assignee ("me", a user id, an e-mail address or "unassigned"; list_inquiry_agents lists who can be assigned), priority (or "none"), title, custom field values (by custom field id) or whether it is closed for the requester. Only the fields passed change.',
   operation: 'write',
   httpMethod: 'patch',
   httpPath: `${PATH}/{inquiry_id}`,
@@ -790,11 +1107,7 @@ export const updateInquiryTool = defineInquiryTool({
         description:
           'An external status id from list_inquiry_pipelines: what the requester sees until the next stage move. "stage" follows the stage again. Applied after stage_id when both are passed.',
       },
-      assignee: {
-        type: 'string',
-        maxLength: 20,
-        description: '"me", a workspace user id, or "unassigned".',
-      },
+      assignee: ASSIGNEE_SCHEMA('"me", a workspace user id, an e-mail address, or "unassigned".'),
       priority: { type: 'string', enum: [...PRIORITIES, 'none'] },
       title: { type: 'string', minLength: 1, maxLength: TITLE_MAX_LENGTH },
       custom_fields: {
@@ -835,18 +1148,17 @@ export const updateInquiryTool = defineInquiryTool({
     }
     const assignee = readAssignee(args);
     if (isToolResult(assignee)) return assignee;
-    if (assignee !== undefined && assignee !== 'me') body['assignee_user_id'] = assignee;
-    if (!Object.keys(body).length && assignee !== 'me') {
+    if (!Object.keys(body).length && assignee === undefined) {
       return asErrorResult(
         'Pass at least one of stage_id, external_status_id, assignee, priority, title, custom_fields or closed_for_requester.',
       );
     }
     const id = await resolveInquiryId(reqContext, args);
     if (typeof id !== 'string') return id;
-    if (assignee === 'me') {
-      const me = await connectedUserId(reqContext);
-      if (typeof me !== 'number') return me;
-      body['assignee_user_id'] = me;
+    if (assignee !== undefined) {
+      const userId = await resolveAssignee(reqContext, assignee);
+      if (isToolResult(userId)) return userId;
+      body['assignee_user_id'] = userId;
     }
     const inquiry = inquiryDetail(envelopeData(await reqContext.client.patch(inquiryPath(id), { body })));
     const stage = readRecord(inquiry['stage']);
@@ -1178,11 +1490,7 @@ export const updateWorkspaceMessageThreadTool = defineInquiryTool({
         description:
           'What the customer is shown: an external status name (such as "Waiting for you") or id, or "stage" to follow the stage again.',
       },
-      assignee: {
-        type: 'string',
-        maxLength: 20,
-        description: '"me", a workspace user id, or "unassigned".',
-      },
+      assignee: ASSIGNEE_SCHEMA('"me", a workspace user id, an e-mail address, or "unassigned".'),
     },
   },
   run: async (reqContext, args) => {
@@ -1230,12 +1538,10 @@ export const updateWorkspaceMessageThreadTool = defineInquiryTool({
     if (stageRef && UUID.test(stageRef)) body['stage_id'] = stageRef;
     if (externalRef && UUID.test(externalRef)) body['external_status_id'] = externalRef;
     if (followStage) body['external_status_id'] = null;
-    if (assignee === 'me') {
-      const me = await connectedUserId(reqContext);
-      if (typeof me !== 'number') return me;
-      body['assignee_id'] = me;
-    } else if (assignee !== undefined) {
-      body['assignee_id'] = assignee;
+    if (assignee !== undefined) {
+      const userId = await resolveAssignee(reqContext, assignee);
+      if (isToolResult(userId)) return userId;
+      body['assignee_id'] = userId;
     }
 
     const row = envelopeData(
@@ -1257,6 +1563,8 @@ export const updateWorkspaceMessageThreadTool = defineInquiryTool({
 export const inquiryTools: McpTool[] = [
   listInquiriesTool,
   getInquiryTool,
+  readInquiryAttachmentTool,
+  listInquiryAgentsTool,
   replyInquiryTool,
   updateInquiryTool,
   listInquiryPipelinesTool,

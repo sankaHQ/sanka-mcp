@@ -1,9 +1,4 @@
 import {
-  supportAdminGetTicketTool,
-  supportAdminListTicketsTool,
-  supportAdminReadAttachmentTool,
-  supportAdminReplyTool,
-  supportAdminUpdateTicketTool,
   supportGetMyTicketTool,
   supportListMyTicketsTool,
   supportReadMyAttachmentTool,
@@ -17,8 +12,6 @@ const THREAD_ID = '6f1d2c3b-4a59-4e8f-9d7c-1b2a3c4d5e6f';
 const ATTACHMENT_ID = 'aa05173c-7a87-4e41-b724-bc61ec765dac';
 const IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
 const attachment = { id: ATTACHMENT_ID, file_name: 'screen.png', content_type: 'image/png', size: 67 };
-const upload = { file_name: attachment.file_name, content_base64: IMAGE };
-const REPLY_ID = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 
 // A customer's ticket as GET /support/threads returns it: internal status and AI triage included.
 const customerThread = {
@@ -49,33 +42,6 @@ const customerMessages = [
   { id: 'm2', role: 'ai', author: null, content: 'Which format?' },
   { id: 'm3', role: 'human', author: null, content: 'We are fixing it.', attachments: [] },
 ];
-
-const adminDetail = {
-  id: THREAD_ID,
-  title: 'Export bug (internal)',
-  customer_title: 'Invoices do not export',
-  status: 'doing',
-  ticket_state: 'open',
-  ticket_closed_at: null,
-  thread_kind: 'support',
-  channel_label: 'Sanka',
-  source_bug_id: 1234,
-  workspace_short_id: 10101010,
-  workspace_name: 'Acme',
-  workspace_subscription: 'enterprise',
-  owner_email: 'aiko@acme.test',
-  owner_name: 'Aiko',
-  assigned_support_user_id: null,
-  assigned_support_user_email: null,
-  messages: [{ id: 'm1', role: 'user', author_email: 'aiko@acme.test', content: 'Export fails' }],
-  events: [],
-};
-const boardCounts = { counts: { todo: 0, doing: 1, feature_pending: 0, done: 4 }, unread: 0, total: 5 };
-const agents = {
-  support_users: [
-    { id: 'su-1', user_id: 95, user_email: 'ops@sanka.test', user_name: 'Ops', is_active: true },
-  ],
-};
 
 const apiError = (status: number, code: string, message: string) =>
   new Response(JSON.stringify({ success: false, error: { code, message, details: {} } }), {
@@ -143,177 +109,12 @@ const cases: Array<{
     isError: true,
     text: ['Only tickets you opened'],
   },
-  {
-    name: 'an admin lists their In progress tickets under the board column counts',
-    tool: supportAdminListTicketsTool,
-    args: { assignee: 'me', status: 'In progress' },
-    responses: [
-      envelope({ user: { id: 95, email: 'ops@sanka.test' } }),
-      envelope(boardCounts),
-      envelope({ threads: [{ ...adminDetail, assignee_email: 'ops@sanka.test' }], next_cursor: null }),
-    ],
-    requests: [
-      { method: 'GET', url: `${API}/auth/session` },
-      {
-        method: 'GET',
-        url: `${API}/manage-support/threads/counts?ticket_state=open&product=all&support=all&assignee=95`,
-      },
-      {
-        method: 'GET',
-        url: `${API}/manage-support/threads?ticket_state=open&product=all&support=all&limit=25&status=doing&assignee=95`,
-      },
-    ],
-    structuredContent: {
-      board: { Open: 0, 'In progress': 1, 'Feature request or pending': 0, Done: 4 },
-      total: 5,
-      tickets: [
-        {
-          id: THREAD_ID,
-          status: 'In progress',
-          sender_email: 'aiko@acme.test',
-          workspace_code: '10101010',
-          assignee_email: 'ops@sanka.test',
-        },
-      ],
-    },
-    text: [
-      'Open 0 · In progress 1 · Feature request or pending 0 · Done 4; 5 ticket(s).',
-      'In progress:\n- ',
-    ],
-    absent: ['"doing"', 'enterprise'],
-  },
-  {
-    name: 'limit 0 answers with the board column counts alone',
-    tool: supportAdminListTicketsTool,
-    args: { assignee: 'ops@sanka.test', ticket_state: 'all', limit: 0 },
-    responses: [envelope(boardCounts)],
-    requests: [
-      {
-        method: 'GET',
-        url: `${API}/manage-support/threads/counts?ticket_state=all&product=all&support=all&assignee=ops%40sanka.test`,
-      },
-    ],
-    structuredContent: { board: { Open: 0, Done: 4 }, total: 5 },
-    absent: ['"tickets"'],
-  },
-  {
-    name: 'a non-admin is refused the admin list',
-    tool: supportAdminGetTicketTool,
-    args: { ticket_id: '1234' },
-    responses: [apiError(403, 'PERMISSION_DENIED', 'Support admin access is required')],
-    requests: [{ method: 'GET', url: `${API}/manage-support/threads/1234` }],
-    isError: true,
-    text: ['Support admin tools need'],
-  },
-  {
-    name: 'an admin moves, closes and assigns a ticket found by its bug id',
-    tool: supportAdminUpdateTicketTool,
-    args: {
-      ticket_id: '1234',
-      status: 'Feature request or pending',
-      ticket_state: 'closed',
-      assignee: 'OPS@sanka.test',
-    },
-    responses: [
-      envelope(agents),
-      envelope(adminDetail),
-      envelope({
-        ...adminDetail,
-        status: 'feature_pending',
-        ticket_state: 'closed',
-        assigned_support_user_id: 95,
-        assigned_support_user_email: 'ops@sanka.test',
-      }),
-    ],
-    requests: [
-      { method: 'GET', url: `${API}/manage-support/support-users` },
-      { method: 'GET', url: `${API}/manage-support/threads/1234` },
-      {
-        method: 'PATCH',
-        url: `${API}/manage-support/threads/${THREAD_ID}`,
-        body: { status: 'feature_pending', ticket_state: 'closed', support_user_id: 'su-1' },
-      },
-    ],
-    text: [
-      'status In progress → Feature request or pending; closed the ticket; assignee unassigned → ops@sanka.test',
-    ],
-  },
-  {
-    name: 'an admin reply without confirm is only a preview',
-    tool: supportAdminReplyTool,
-    args: { ticket_id: THREAD_ID, content: 'Fixed, please retry.', attachments: [upload] },
-    responses: [envelope(adminDetail)],
-    requests: [{ method: 'GET', url: `${API}/manage-support/threads/${THREAD_ID}` }],
-    structuredContent: {
-      status: 'preview',
-      sent: false,
-      to: 'aiko@acme.test',
-      attachments: [{ file_name: 'screen.png' }],
-    },
-    text: ['Preview only; nothing was sent.', 'screen.png'],
-    absent: [IMAGE],
-  },
-  {
-    name: 'a confirmed admin reply is sent once as a form',
-    tool: supportAdminReplyTool,
-    args: { ticket_id: '1234', content: 'Fixed, please retry.', confirm: true, client_message_id: REPLY_ID },
-    responses: [envelope(adminDetail), envelope(adminDetail)],
-    requests: [
-      { method: 'GET', url: `${API}/manage-support/threads/1234` },
-      {
-        method: 'POST',
-        url: `${API}/manage-support/threads/${THREAD_ID}/reply`,
-        multipart: { content: 'Fixed, please retry.', client_message_id: REPLY_ID },
-      },
-    ],
-    structuredContent: { status: 'sent', sent: true, client_message_id: REPLY_ID },
-  },
-  {
-    name: 'an admin sends an attachment-only reply and sees when storage failed',
-    tool: supportAdminReplyTool,
-    args: { ticket_id: THREAD_ID, attachments: [upload], confirm: true, client_message_id: REPLY_ID },
-    responses: [
-      envelope(adminDetail),
-      envelope({ ...adminDetail, failed_attachments: [{ file_name: 'screen.png' }] }),
-    ],
-    requests: [
-      { method: 'GET', url: `${API}/manage-support/threads/${THREAD_ID}` },
-      {
-        method: 'POST',
-        url: `${API}/manage-support/threads/${THREAD_ID}/reply`,
-        multipart: {
-          content: '',
-          client_message_id: REPLY_ID,
-          files: { filename: 'screen.png', type: 'image/png', base64: IMAGE },
-        },
-      },
-    ],
-    structuredContent: { sent: true, failed_attachments: [{ file_name: 'screen.png' }] },
-    text: ['could not be saved', 'screen.png'],
-  },
-  {
-    name: 'corrupt attachment bytes stop a confirmed reply before any request',
-    tool: supportAdminReplyTool,
-    args: {
-      ticket_id: THREAD_ID,
-      content: 'Fixed.',
-      attachments: [{ ...upload, content_base64: '????' }],
-      confirm: true,
-    },
-    responses: [],
-    requests: [],
-    isError: true,
-    text: ['base64'],
-  },
 ];
 
 describe('Sanka Support tools', () => {
-  it.each([
-    [() => supportReadMyAttachmentTool, 'support'],
-    [() => supportAdminReadAttachmentTool, 'manage-support'],
-  ] as const)('reads an image through the proper attachment route (%#)', async (getTool, scope) => {
+  it('reads an image through the customer attachment route', async () => {
     const { requests, result } = await sendThroughSDK({
-      tool: getTool(),
+      tool: supportReadMyAttachmentTool,
       args: { attachment_id: ATTACHMENT_ID },
       responses: [
         new Response(Buffer.from(IMAGE, 'base64'), {
@@ -322,13 +123,13 @@ describe('Sanka Support tools', () => {
       ],
     });
     expect(requests).toEqual([
-      { method: 'GET', url: `${API}/${scope}/attachments/${ATTACHMENT_ID}/download` },
+      { method: 'GET', url: `${API}/support/attachments/${ATTACHMENT_ID}/download` },
     ]);
     expect(result.structuredContent).toMatchObject({ attachment_id: ATTACHMENT_ID, file_name: 'screen.png' });
     expect(result.content).toContainEqual({ type: 'image', mimeType: 'image/png', data: IMAGE });
   });
 
-  it('refuses an attachment outside the customer workspace without trying the admin route', async () => {
+  it('refuses an attachment outside the customer workspace', async () => {
     const { requests, result } = await sendThroughSDK({
       tool: supportReadMyAttachmentTool,
       args: { attachment_id: ATTACHMENT_ID },
