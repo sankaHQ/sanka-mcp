@@ -1,3 +1,7 @@
+import {
+  deskGetCallDraftSetupTool,
+  deskSetCallDraftSetupTool,
+} from '../../packages/mcp-server/src/desk-call-draft-tools';
 import { getCapabilityGuidanceTool } from '../../packages/mcp-server/src/capability-guidance-tools';
 import {
   DESK_ACTION_TOOL_NAMES,
@@ -18,6 +22,18 @@ import type { McpTool } from '../../packages/mcp-server/src/types';
 import { envelope, firstTextContent, sendThroughSDK, type V2Request } from './crm/helpers';
 
 const API = 'http://localhost:5000/api/v2';
+const SETUP = `${API}/desk/my/call-draft-setup`;
+const workspace_id = 'b0d25684-80cb-4e2a-900b-cdc96ff32d84';
+const goal_id = '13f14fa4-ba73-42ab-ae45-4d62cdf161a8';
+const setup = {
+  workspace_id,
+  workspace_name: 'Acme',
+  workspace_code: '10101010',
+  enabled: true,
+  goal_id,
+  goal_name: 'Sales follow-up',
+  sends_email: false,
+};
 const MY_TICKETS = `${API}/desk/my/tickets`;
 const SESSION = `${API}/auth/session`;
 const MY_ACTIONS = `${API}/desk/my/actions`;
@@ -195,6 +211,98 @@ const cases: Array<{
   structuredContent?: Record<string, unknown>;
   text?: string[];
 }> = [
+  {
+    name: 'desk_get_call_draft_setup shows the current personal destination without reading the inbox',
+    tool: deskGetCallDraftSetupTool,
+    args: {},
+    requests: [{ method: 'GET', url: SETUP }],
+    responses: [envelope(setup)],
+    structuredContent: setup,
+  },
+  ...[
+    { goal_name: 'Sales follow-up', enabled: true, confirmed: true },
+    { goal_id, enabled: false, confirmed: true },
+  ].map((body) => ({
+    name: `desk_set_call_draft_setup pins the original workspace when enabled=${body.enabled}`,
+    tool: deskSetCallDraftSetupTool,
+    args: { ...body, workspace_id },
+    requests: [
+      {
+        method: 'POST',
+        url: SETUP,
+        body,
+        headers: { 'x-sanka-mcp': 'true', 'x-sanka-expected-workspace-id': workspace_id },
+      },
+    ],
+    responses: [
+      envelope(body.enabled ? setup : { ...setup, goal_name: null, goal_id: null, enabled: false }),
+    ],
+    structuredContent: { workspace_id, enabled: body.enabled, sends_email: false },
+  })),
+  {
+    name: 'setup never writes without explicit confirmation',
+    tool: deskSetCallDraftSetupTool,
+    args: { workspace_id, goal_id, enabled: true, confirmed: false },
+    requests: [],
+    responses: [],
+    isError: true,
+    schemaValid: false,
+  },
+  {
+    name: 'pause requires the exact goal id, even if a goal name is available',
+    tool: deskSetCallDraftSetupTool,
+    args: { workspace_id, goal_name: 'Sales follow-up', enabled: false, confirmed: true },
+    requests: [],
+    responses: [],
+    isError: true,
+  },
+  {
+    name: 'do not report success if the API returns a different destination',
+    tool: deskSetCallDraftSetupTool,
+    args: { workspace_id, goal_id, enabled: true, confirmed: true },
+    requests: [
+      {
+        method: 'POST',
+        url: SETUP,
+        body: { goal_id, enabled: true, confirmed: true },
+        headers: { 'x-sanka-mcp': 'true', 'x-sanka-expected-workspace-id': workspace_id },
+      },
+    ],
+    responses: [envelope({ ...setup, goal_id: WORKFLOW_ID })],
+    isError: true,
+  },
+  {
+    name: 'a conflicting destination is not silently replaced or retried',
+    tool: deskSetCallDraftSetupTool,
+    args: { workspace_id, goal_id, enabled: true, confirmed: true },
+    requests: [
+      {
+        method: 'POST',
+        url: SETUP,
+        body: { goal_id, enabled: true, confirmed: true },
+        headers: { 'x-sanka-mcp': 'true', 'x-sanka-expected-workspace-id': workspace_id },
+      },
+    ],
+    responses: [deskError(409, 'DESK_SETTINGS_CONFLICT', 'Another goal is enabled.')],
+    isError: true,
+    structuredContent: { code: 'DESK_SETTINGS_CONFLICT' },
+  },
+  ...[
+    'Sanka BotのGoalで商談後のフォローアップメールを自動で下書きして',
+    'Set up a goal to draft follow-up emails from sales call recordings',
+  ].map((intent) => ({
+    name: `route ${intent} to the personal automation tools`,
+    tool: getCapabilityGuidanceTool,
+    args: { intent },
+    responses: [envelope({ items: [], state: 'open', limit: 1, total: 0 })],
+    requests: [probe],
+    structuredContent: {
+      guidance: {
+        intent_family: 'sanka_bot_call_drafts',
+        recommended_tools: ['desk_get_call_draft_setup', 'desk_set_call_draft_setup'],
+      },
+    },
+  })),
   {
     name: 'desk_list_my_tickets sends only the given filters and lists each request',
     tool: deskListMyTicketsTool,
