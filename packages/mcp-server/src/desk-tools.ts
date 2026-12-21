@@ -4,8 +4,8 @@
 // Bot Actions (the changes Sanka Bot makes in chat or in a Sanka Bot Workflow, such as
 // hubspot_account_setup) with the rules of each integration and Sanka Bot's approvals. A workspace
 // admin also starts published Sanka Bot Workflows that run an Action (run only, never saved here), as the requester of the Action ticket the run opens. The routes sit outside the public developer OpenAPI contract, so the handlers call raw
-// client paths. There is no approve tool: an approval is decided by a person signed in to Sanka,
-// and these tools write nothing but the caller's own request.
+// client paths. Only a person signed in to Sanka decides an approval.
+// The caller may also configure personal, draft-only sales follow-ups in a Sanka Bot goal.
 import { createHash } from 'node:crypto';
 
 import { readRecord, readString } from './tool-factories';
@@ -351,7 +351,7 @@ const describeTicket = (ticket: JsonRecord): string[] => {
   ];
 };
 
-const ticketResult = (data: JsonRecord, lines: string[], extra?: JsonRecord): ToolCallResult => {
+export const deskResult = (data: JsonRecord, lines: string[], extra?: JsonRecord): ToolCallResult => {
   const message = lines.join('\n');
   return {
     content: [{ type: 'text', text: message }],
@@ -392,6 +392,7 @@ type DeskToolDefinition = {
   operation: 'read' | 'write';
   // Sanka Bot Actions get their own scopes, so an organisation can connect an AI client read-only.
   resource?: 'desk_tickets' | 'desk_actions';
+  tags?: string[];
   destructive?: boolean;
   // How a refused call starts; by default "Nothing was filed" for writes.
   failureLead?: string;
@@ -405,12 +406,12 @@ type DeskToolDefinition = {
   run: (reqContext: McpRequestContext, args: ToolArgs) => Promise<ToolCallResult>;
 };
 
-const defineDeskTool = (definition: DeskToolDefinition): McpTool => ({
+export const defineDeskTool = (definition: DeskToolDefinition): McpTool => ({
   metadata: {
     // Not `tickets`: Sanka Bot requests are not Flow ticket records and get no Flow record links.
     resource: definition.resource ?? 'desk_tickets',
     operation: definition.operation,
-    tags: ['desk', definition.resource === 'desk_actions' ? 'it_actions' : 'it_requests'],
+    tags: definition.tags ?? ['desk', definition.resource === 'desk_actions' ? 'it_actions' : 'it_requests'],
     httpMethod: definition.httpMethod,
     httpPath: definition.httpPath,
     operationId: definition.operationId,
@@ -520,7 +521,7 @@ export const deskCreateTicketTool = defineDeskTool({
           ticket['received_at'],
         )}; Sanka Bot returned it instead of filing a duplicate.`
       : `Filed ${reference} with ${desk}.`;
-    return ticketResult(
+    return deskResult(
       ticket,
       [
         lead,
@@ -571,7 +572,7 @@ export const deskGetTicketStatusTool = defineDeskTool({
     }
     const response = await reqContext.client.get(`${MY_TICKETS_PATH}/${encodeURIComponent(ticketRef)}`);
     const ticket = envelopeData(response);
-    return ticketResult(ticket, describeTicket(ticket));
+    return deskResult(ticket, describeTicket(ticket));
   },
 });
 
@@ -621,7 +622,7 @@ export const deskListMyTicketsTool = defineDeskTool({
       items.length > 0 ?
         [`${items.length} of ${total} ${label}:`, ...items.map(ticketLine)]
       : [`No ${label}.`];
-    return ticketResult(data, lines);
+    return deskResult(data, lines);
   },
 });
 
@@ -846,7 +847,7 @@ export const deskListActionsTool = defineDeskTool({
       : [
           'No Sanka Bot Actions are offered to this person here. Offer to file an IT request with desk_create_ticket.',
         ];
-    return ticketResult(data, lines);
+    return deskResult(data, lines);
   },
 });
 
@@ -882,14 +883,14 @@ export const deskPreviewActionTool = defineDeskTool({
     );
     if (preview['decision'] === 'not_allowed') {
       const refusal = readRecord(preview['refusal']);
-      return ticketResult(preview, [
+      return deskResult(preview, [
         `${operationKey} is not allowed for this person here (${readString(refusal?.['code']) ?? '?'}): ${
           readString(refusal?.['message']) ?? ''
         }`,
         `Nothing was filed. ${OFFER_TICKET}`,
       ]);
     }
-    return ticketResult(preview, [
+    return deskResult(preview, [
       ...previewLines(preview),
       `Nothing was filed. Show this to the person and ask "${ASK_TO_FILE}". Only after their yes, call desk_run_action with the same operation_key and inputs, plan_hash "${
         readString(preview['plan_hash']) ?? ''
@@ -985,7 +986,7 @@ export const deskRunActionTool = defineDeskTool({
     const receivedAt = Date.parse(readString(ticket['received_at']) ?? '');
     const desk = `the IT service desk of ${workspace.name ?? workspace.code ?? workspace.id}`;
     const credits = preview['credits_short'] === true ? creditsLine(preview) : undefined;
-    return ticketResult(
+    return deskResult(
       data,
       [
         receivedAt < startedAt - EARLIER_FILING_MS ?
@@ -1053,7 +1054,7 @@ export const deskListMyApprovalsTool = defineDeskTool({
           'The person decides on the approval page or in Slack; these tools cannot approve or reject.',
         ]
       : ['No Sanka Bot approvals wait for this person.'];
-    return ticketResult(data, lines);
+    return deskResult(data, lines);
   },
 });
 
@@ -1190,7 +1191,7 @@ export const deskListWorkflowsTool = defineDeskTool({
       : [
           'No published Sanka Bot Workflow runs a Sanka Bot Action here. desk_list_actions lists the Actions instead.',
         ];
-    return ticketResult(data, lines);
+    return deskResult(data, lines);
   },
 });
 
@@ -1223,21 +1224,21 @@ export const deskPreviewWorkflowTool = defineDeskTool({
     const action = readRecord(preview['action']) ?? {};
     if (preview['decision'] === 'nothing_to_run') {
       const reason = readString(preview['skip_reason']) ?? '';
-      return ticketResult(preview, [
+      return deskResult(preview, [
         `Starting ${name} now would open no Action ticket: ${SKIP_REASONS[reason] ?? reason}.`,
         'Nothing was started. Tell the person; do not run it.',
       ]);
     }
     if (preview['decision'] === 'not_allowed') {
       const refusal = readRecord(action['refusal']);
-      return ticketResult(preview, [
+      return deskResult(preview, [
         `${name} may not be started by this person here (${readString(refusal?.['code']) ?? '?'}): ${
           readString(refusal?.['message']) ?? ''
         }`,
         `Nothing was started. ${OFFER_TICKET}`,
       ]);
     }
-    return ticketResult(preview, [
+    return deskResult(preview, [
       `Workflow ${name} would open this Action ticket, with the person as requester:`,
       ...previewLines(action, WORKFLOW_BILLING),
       `Nothing was started. Show this to the person and ask "${ASK_TO_RUN}". Only after their yes, call desk_run_workflow with workflow_id "${workflowId}", plan_hash "${
@@ -1320,7 +1321,7 @@ export const deskRunWorkflowTool = defineDeskTool({
     const action = readRecord(preview?.['action']);
     const name = readString(preview?.['name']) ?? workflowId;
     const credits = action?.['credits_short'] === true ? creditsLine(action, WORKFLOW_BILLING) : undefined;
-    return ticketResult(
+    return deskResult(
       data,
       [
         data['replayed'] === true ?

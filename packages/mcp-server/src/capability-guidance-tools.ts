@@ -287,6 +287,34 @@ const WORKFLOW_TERMS = ['workflow', 'ワークフロー'];
 const WORKFLOW_RUN_INTENT = /\b(?:run|start|trigger|kick ?off|launch)\b/;
 const WORKFLOW_RUN_TERMS_JA = ['実行', '起動', '走らせ', '開始'];
 
+const isCallDraftSetup = (combined: string): boolean =>
+  includesAny(combined, [
+    'recording',
+    'transcript',
+    'sales call',
+    'after a call',
+    'post-call',
+    '商談後',
+    '録音',
+    '文字起こし',
+  ]) &&
+  includesAny(combined, ['follow-up', 'follow up', 'followup', 'フォロー', 'お礼メール', 'call drafts']) &&
+  includesAny(combined, [
+    'sanka bot',
+    'goal',
+    'setup',
+    'set up',
+    'automat',
+    'pause',
+    'enable',
+    'disable',
+    'ゴール',
+    '設定',
+    '自動',
+    '停止',
+    '有効',
+  ]);
+
 const isDeskWorkflowRunIntent = (raw: string, combined: string): boolean =>
   includesAny(combined, WORKFLOW_TERMS) &&
   (DESK_WORD.test(combined) || includesAny(combined, DESK_SERVICE_TERMS) || IT_SERVICE_INTENT.test(raw)) &&
@@ -865,7 +893,7 @@ const inquiryGuidance = (): Record<string, unknown> => ({
 // record, and Flow ticket CRUD keeps its own tools.
 const isDeskRequestIntent = (args: Record<string, unknown> | undefined): boolean => {
   const { raw, combined } = requestHints(args);
-  if (isDeskWorkflowRunIntent(raw, combined)) return true;
+  if (isCallDraftSetup(combined) || isDeskWorkflowRunIntent(raw, combined)) return true;
   if (
     isInquiryIntent(args) ||
     isPresentationIntent(combined) ||
@@ -1107,6 +1135,19 @@ const buildGuidance = (
   desk?: DeskAvailability,
 ): Record<string, unknown> => {
   const { raw, combined } = requestHints(args);
+  if (isCallDraftSetup(combined)) {
+    return {
+      capability_version: CAPABILITY_GUIDANCE_VERSION,
+      intent_family: 'sanka_bot_call_drafts',
+      supported: desk !== 'not_enabled',
+      recommended_tools:
+        desk === 'not_enabled' ? [] : ['desk_get_call_draft_setup', 'desk_set_call_draft_setup'],
+      route:
+        'Read desk_get_call_draft_setup and verify the workspace. Set up a private Sanka Bot goal with goal_name or use an editable locked goal_id. Read back and report the result. CRM metric goals (create_goal) cannot automate call drafts.',
+      mutation_policy:
+        'Require an explicit request for this goal. Leave another active destination alone. Pause only by its exact ID on request. Review drafts in Sanka Bot. No automatic email, recording or historical processing.',
+    };
+  }
   // Before the migration branch: a deck about a migration is still a deck.
   if (isPresentationIntent(combined)) {
     return {
