@@ -546,7 +546,7 @@ export const listInquiriesTool = defineInquiryTool({
         type: 'string',
         maxLength: 200,
         description:
-          'Text in the title, requester name or e-mail, account or identifiers; or an inquiry id (UUID) or display id (INQ-42) to fetch that one inquiry.',
+          'Text in the title, the messages, the requester name or e-mail, the account or identifiers, matched as one phrase (use one short word to find more); internal notes are not searched. Or an inquiry id (UUID) or display id (INQ-42) to fetch that one inquiry.',
       },
       stage_id: UUID_SCHEMA('A stage id from list_inquiry_pipelines.'),
       external_status_id: UUID_SCHEMA(
@@ -557,7 +557,7 @@ export const listInquiriesTool = defineInquiryTool({
         type: 'string',
         maxLength: 255,
         description:
-          "The host's own account (customer company) identifier; in Sanka's own workspace, the asking customer's Sanka workspace code.",
+          "Only one customer's inquiries: that customer company's id in the host's own system (in Sanka's own workspace, the customer's Sanka workspace code). Never the code of the workspace being searched; leave it out to search every customer.",
       },
       requester_external_id: {
         type: 'string',
