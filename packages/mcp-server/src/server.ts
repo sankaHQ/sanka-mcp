@@ -378,6 +378,7 @@ import {
 } from './transfer-tools';
 import { getMeetingTool } from './meeting-tools';
 import { getSignalBookingTool, listSignalBookingsTool } from './signal-booking-tools';
+import { salesSequencesTools } from './sales-sequences-tools';
 import { deskTools } from './desk-tools';
 import { deskGetCallDraftSetupTool, deskSetCallDraftSetupTool } from './desk-call-draft-tools';
 import { memoryTools } from './memory-tools';
@@ -1116,6 +1117,7 @@ export function selectTools(options?: McpOptions, _profile: ToolProfile = 'full'
     getMeetingTool,
     listSignalBookingsTool,
     getSignalBookingTool,
+    ...salesSequencesTools,
     ...deskTools,
     deskGetCallDraftSetupTool,
     deskSetCallDraftSetupTool,
