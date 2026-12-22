@@ -434,9 +434,290 @@ export const suppressSalesSequenceAddressTool: McpTool = {
   },
 };
 
+export const createSalesSequenceTool: McpTool = {
+  metadata: {
+    resource: 'sales_sequences',
+    operation: 'write',
+    tags: ['sales', 'sequences', 'outreach'],
+    httpMethod: 'post',
+    httpPath: `${BASE_PATH}/sequences`,
+    operationId: 'sales_sequences.create',
+  },
+  tool: {
+    name: 'create_sales_sequence',
+    title: 'Create a sales outreach sequence',
+    description:
+      'Create a new multi-step sales outreach sequence (email, call, or LinkedIn steps, optional per-step AI drafting and prompt, send window, and booking settings).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'steps', 'time_zone'],
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        steps: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 8,
+          items: {
+            type: 'object',
+            additionalProperties: true,
+            properties: {
+              step_type: { type: 'string', enum: ['email', 'call', 'linkedin'] },
+              linkedin_action: {
+                type: ['string', 'null'],
+                enum: ['connect', 'message', 'view_profile', null],
+              },
+              subject: { type: ['string', 'null'] },
+              body: { type: 'string' },
+              delay_days: { type: 'integer', minimum: 0, maximum: 30 },
+              variant_key: { type: ['string', 'null'] },
+              review_before_send: { type: 'boolean' },
+              ai_draft_enabled: { type: 'boolean' },
+              ai_prompt: { type: ['string', 'null'], maxLength: 2000 },
+            },
+          },
+        },
+        window_start: { type: 'string', description: 'HH:MM:SS (default 09:00:00).' },
+        window_end: { type: 'string', description: 'HH:MM:SS (default 17:00:00).' },
+        weekdays: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 } },
+        time_zone: { type: 'string', description: 'IANA time zone (e.g. Asia/Tokyo, America/New_York).' },
+        opt_out_line: { type: 'string' },
+        track_opens: { type: 'boolean' },
+        booking: { type: ['object', 'null'], additionalProperties: true },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'Create a sales outreach sequence', ...WRITE_ANNOTATIONS },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Create a sales outreach sequence',
+    });
+    if (authError) return authError;
+    const name = readString(args?.['name']);
+    const timeZone = readString(args?.['time_zone']);
+    const steps = args?.['steps'];
+    if (!name || !timeZone || !Array.isArray(steps) || steps.length === 0) {
+      return asErrorResult('name, time_zone, and at least one step are required.');
+    }
+    const response = await reqContext.client.post(`${BASE_PATH}/sequences`, {
+      body: args,
+      maxRetries: 0,
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(data, `Created sales sequence "${readString(data['name']) ?? name}".`);
+  },
+};
+
+export const updateSalesSequenceTool: McpTool = {
+  metadata: {
+    resource: 'sales_sequences',
+    operation: 'write',
+    tags: ['sales', 'sequences', 'outreach'],
+    httpMethod: 'put',
+    httpPath: `${BASE_PATH}/sequences/{sequence_id}`,
+    operationId: 'sales_sequences.update',
+  },
+  tool: {
+    name: 'update_sales_sequence',
+    title: 'Update a sales outreach sequence',
+    description:
+      'Replace an existing sales outreach sequence definition (name, steps including AI drafting/prompts, send window, and booking settings).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['sequence_id', 'name', 'steps', 'time_zone'],
+      properties: {
+        sequence_id: { type: 'string', description: 'UUID of the sales sequence.' },
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        steps: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 8,
+          items: { type: 'object', additionalProperties: true },
+        },
+        window_start: { type: 'string' },
+        window_end: { type: 'string' },
+        weekdays: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 } },
+        time_zone: { type: 'string' },
+        opt_out_line: { type: 'string' },
+        track_opens: { type: 'boolean' },
+        booking: { type: ['object', 'null'], additionalProperties: true },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'Update a sales outreach sequence', ...WRITE_ANNOTATIONS },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Update a sales outreach sequence',
+    });
+    if (authError) return authError;
+    const sequenceId = readString(args?.['sequence_id']);
+    if (!sequenceId || !UUID_PATTERN.test(sequenceId)) {
+      return asErrorResult('sequence_id must be a valid UUID.');
+    }
+    const { sequence_id: _ignored, ...payload } = (args ?? {}) as Record<string, unknown>;
+    const response = await reqContext.client.put(`${BASE_PATH}/sequences/${sequenceId}`, {
+      body: payload,
+      maxRetries: 0,
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(data, `Updated sales sequence "${readString(data['name']) ?? sequenceId}".`);
+  },
+};
+
+export const archiveSalesSequenceTool: McpTool = {
+  metadata: {
+    resource: 'sales_sequences',
+    operation: 'write',
+    tags: ['sales', 'sequences', 'outreach'],
+    httpMethod: 'post',
+    httpPath: `${BASE_PATH}/sequences/{sequence_id}/archive`,
+    operationId: 'sales_sequences.archive',
+  },
+  tool: {
+    name: 'archive_sales_sequence',
+    title: 'Archive a sales outreach sequence',
+    description: 'Archive a sales outreach sequence and stop its running enrollments.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['sequence_id'],
+      properties: {
+        sequence_id: { type: 'string', description: 'UUID of the sales sequence to archive.' },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'Archive a sales outreach sequence', ...WRITE_ANNOTATIONS },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Archive a sales outreach sequence',
+    });
+    if (authError) return authError;
+    const sequenceId = readString(args?.['sequence_id']);
+    if (!sequenceId || !UUID_PATTERN.test(sequenceId)) {
+      return asErrorResult('sequence_id must be a valid UUID.');
+    }
+    const response = await reqContext.client.post(`${BASE_PATH}/sequences/${sequenceId}/archive`, {
+      maxRetries: 0,
+    });
+    const items = unwrapEnvelope(response);
+    const list = Array.isArray(items) ? items : [];
+    return okResult(
+      { remaining_sequences: list },
+      `Archived sales sequence ${sequenceId}. ${list.length} active sequence(s) remain.`,
+    );
+  },
+};
+
+export const getSalesSequenceSettingsTool: McpTool = {
+  metadata: {
+    resource: 'sales_sequences',
+    operation: 'read',
+    tags: ['sales', 'sequences', 'outreach', 'settings'],
+    httpMethod: 'get',
+    httpPath: `${BASE_PATH}/sequence-settings`,
+    operationId: 'sales_sequences.settings.get',
+  },
+  tool: {
+    name: 'get_sales_sequence_settings',
+    title: 'Get workspace sales sequence settings',
+    description:
+      'Read workspace-level sales sequence settings (admin only), including daily caps, ramp settings, footer, stop rules, and the global_enabled kill switch.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'Get workspace sales sequence settings', ...READ_ANNOTATIONS },
+  },
+  handler: async ({ reqContext }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Get workspace sales sequence settings',
+    });
+    if (authError) return authError;
+    const response = await reqContext.client.get(`${BASE_PATH}/sequence-settings`);
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Loaded sales sequence settings (global_enabled=${String(data['global_enabled'] ?? true)}).`,
+    );
+  },
+};
+
+export const updateSalesSequenceSettingsTool: McpTool = {
+  metadata: {
+    resource: 'sales_sequences',
+    operation: 'write',
+    tags: ['sales', 'sequences', 'outreach', 'settings'],
+    httpMethod: 'put',
+    httpPath: `${BASE_PATH}/sequence-settings`,
+    operationId: 'sales_sequences.settings.update',
+  },
+  tool: {
+    name: 'update_sales_sequence_settings',
+    title: 'Update workspace sales sequence settings and global kill switch',
+    description:
+      'Update workspace-level sales sequence settings (admin only), including turning the global_enabled kill switch off to pause all active enrollments at once. Read get_sales_sequence_settings first to preserve existing fields.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        global_enabled: {
+          type: 'boolean',
+          description: 'Workspace-wide kill switch. False pauses every active enrollment at once.',
+        },
+        daily_cap: { type: 'integer', minimum: 1, maximum: 100 },
+        ramp_start: { type: 'integer', minimum: 1, maximum: 100 },
+        ramp_business_days: { type: 'integer', minimum: 0, maximum: 60 },
+        company_name: { type: ['string', 'null'] },
+        postal_address: { type: ['string', 'null'] },
+        bounce_property_id: { type: ['string', 'null'] },
+        bounce_value: { type: ['string', 'null'] },
+        opt_out_property_id: { type: ['string', 'null'] },
+        opt_out_value: { type: ['string', 'null'] },
+        manager_user_ids: { type: 'array', items: { type: 'integer' } },
+        stop_rules: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Update workspace sales sequence settings and global kill switch',
+      ...WRITE_ANNOTATIONS,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Update workspace sales sequence settings and global kill switch',
+    });
+    if (authError) return authError;
+    const response = await reqContext.client.put(`${BASE_PATH}/sequence-settings`, {
+      body: args ?? {},
+      maxRetries: 0,
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Updated sales sequence settings (global_enabled=${String(data['global_enabled'] ?? true)}).`,
+    );
+  },
+};
+
 export const salesSequencesTools: McpTool[] = [
   listSalesSequencesTool,
   getSalesSequenceTool,
+  createSalesSequenceTool,
+  updateSalesSequenceTool,
+  archiveSalesSequenceTool,
   enrollSalesSequenceTool,
   listSalesSequenceEnrollmentsTool,
   changeSalesSequenceEnrollmentTool,
@@ -444,4 +725,6 @@ export const salesSequencesTools: McpTool[] = [
   getSalesSequenceDraftTool,
   sendReviewedSalesSequenceEmailTool,
   suppressSalesSequenceAddressTool,
+  getSalesSequenceSettingsTool,
+  updateSalesSequenceSettingsTool,
 ];
