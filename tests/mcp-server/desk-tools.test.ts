@@ -412,10 +412,7 @@ const cases: Array<{
       workspace_id: 'ws-1',
       id: TICKET_ID,
     },
-    text: [
-      'Filed #12 with Sanka Bot in Acme.',
-      'check progress with desk_get_ticket_status (ticket "#12")',
-    ],
+    text: ['Filed #12 with Sanka Bot in Acme.', 'check progress with desk_get_ticket_status (ticket "#12")'],
   },
   {
     name: 'desk_create_ticket says when Sanka Bot returned a request filed by an earlier call',
