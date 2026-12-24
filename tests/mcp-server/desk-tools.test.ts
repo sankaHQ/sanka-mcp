@@ -413,7 +413,7 @@ const cases: Array<{
       id: TICKET_ID,
     },
     text: [
-      'Filed #12 with the IT service desk of Acme.',
+      'Filed #12 with Sanka Bot in Acme.',
       'check progress with desk_get_ticket_status (ticket "#12")',
     ],
   },
@@ -423,7 +423,7 @@ const cases: Array<{
     args: request,
     responses: [session(), envelope({ ...filed, received_at: '2026-10-31T08:10:00Z' })],
     requests: filing,
-    text: ['already filed with the IT service desk of Acme as #12 at 2026-10-31T08:10:00Z'],
+    text: ['already filed with Sanka Bot in Acme as #12 at 2026-10-31T08:10:00Z'],
   },
   {
     name: 'desk_create_ticket files nothing without a selected workspace',
@@ -443,7 +443,7 @@ const cases: Array<{
     [
       'DESK_REQUESTER_NOT_IN_DIRECTORY',
       'This account cannot submit Sanka Desk requests.',
-      'contact their IT team',
+      'contact their workspace admin',
     ],
     ['DESK_REQUESTER_ACCOUNT_REQUIRED', 'A Sanka account is required.', 'needs a Sanka account'],
   ].map(([code = '', message = '', hint = '']) => ({
@@ -508,7 +508,7 @@ const cases: Array<{
     ],
   },
   {
-    name: 'desk_preview_action gives the refusal and offers an ordinary IT request',
+    name: 'desk_preview_action gives the refusal and offers a Sanka Bot request',
     tool: deskPreviewActionTool,
     args: actionArgs,
     responses: [
@@ -524,7 +524,7 @@ const cases: Array<{
     requests: [{ method: 'POST', url: `${MY_ACTIONS}/preview`, body: actionArgs }],
     text: [
       'hubspot_account_setup is not allowed for this person here (DESK_ACTION_NOT_ALLOWED): HubSpot is for admins.',
-      'offer to file an ordinary IT request with desk_create_ticket',
+      'offer to file a Sanka Bot request with desk_create_ticket',
     ],
   },
   {
@@ -535,7 +535,7 @@ const cases: Array<{
     requests: running({ ...runArgs, client_key: expect.stringMatching(/^mcp-[0-9a-f]{40}$/) }),
     structuredContent: { ok: true, status: 'filed', workspace_id: 'ws-1', ticket: { id: TICKET_ID } },
     text: [
-      'Filed hubspot_account_setup with the IT service desk of Acme as #12.',
+      'Filed hubspot_account_setup with Sanka Bot in Acme as #12.',
       'it waits for approval by manager (Mio Tanaka)',
     ],
   },
@@ -563,7 +563,7 @@ const cases: Array<{
       'DESK_PLAN_CHANGED',
       'Call desk_preview_action again, show the new preview, ask "Create this ticket?" again',
     ],
-    [403, 'DESK_ACTION_NOT_ALLOWED', 'offer to file an ordinary IT request with desk_create_ticket'],
+    [403, 'DESK_ACTION_NOT_ALLOWED', 'offer to file a Sanka Bot request with desk_create_ticket'],
     [403, 'DESK_ACTION_SURFACE_OFF', 'does not let AI clients start Actions on this integration'],
   ].map(([status = 0, code = '', hint = '']) => ({
     name: `desk_run_action reports ${code} and files nothing`,

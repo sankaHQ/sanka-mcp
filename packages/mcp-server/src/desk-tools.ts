@@ -1,10 +1,11 @@
 // Hand-written tools for the requester routes of Sanka Bot (Sanka Desk until 2026-12-04; the
 // routes, scopes, codes and tool names keep `desk`) (sanka-api docs/specs/desk/console-and-mcp.md
-// §4). An employee files and follows their own IT requests from their AI client, and asks for Sanka
-// Bot Actions (the changes Sanka Bot makes in chat or in a Sanka Bot Workflow, such as
-// hubspot_account_setup) with the rules of each integration and Sanka Bot's approvals. A workspace
-// admin also starts published Sanka Bot Workflows that run an Action (run only, never saved here), as the requester of the Action ticket the run opens. The routes sit outside the public developer OpenAPI contract, so the handlers call raw
-// client paths. Only a person signed in to Sanka decides an approval.
+// §4). A team member files and follows their own Sanka Bot requests from their AI client, and asks
+// for Sanka Bot Actions (the changes Sanka Bot makes in chat or in a Sanka Bot Workflow) with the
+// rules of each integration and Sanka Bot's approvals. A workspace admin also starts published
+// Sanka Bot Workflows that run an Action (run only, never saved here), as the requester of the
+// Action ticket the run opens. The routes sit outside the public developer OpenAPI contract, so the
+// handlers call raw client paths. Only a person signed in to Sanka decides an approval.
 // The caller may also configure personal, draft-only sales follow-ups in a Sanka Bot goal.
 import { createHash } from 'node:crypto';
 
@@ -42,7 +43,7 @@ const DERIVED_KEY_WINDOW_MS = 60 * 60 * 1000;
 const EARLIER_FILING_MS = 60 * 1000;
 
 export const DESK_TOOL_NAMES = ['desk_create_ticket', 'desk_get_ticket_status', 'desk_list_my_tickets'];
-// In the order an Action request uses them; an ordinary IT request is the fallback.
+// In the order an Action request uses them; an ordinary Sanka Bot request is the fallback.
 export const DESK_ACTION_TOOL_NAMES = [
   'desk_list_actions',
   'desk_preview_action',
@@ -64,7 +65,7 @@ export const DESK_WORKFLOW_TOOL_NAMES = [
 const ASK_TO_FILE = 'Create this ticket?';
 const ASK_TO_RUN = 'Run this workflow?';
 const OFFER_TICKET =
-  'Tell the person why, do not retry, and offer to file an ordinary IT request with desk_create_ticket so their IT team can decide.';
+  'Tell the person why, do not retry, and offer to file a Sanka Bot request with desk_create_ticket so their team can decide.';
 
 const STATE_LABELS: Record<string, string> = {
   received: 'received, waiting for Sanka Bot to pick it up',
@@ -72,7 +73,7 @@ const STATE_LABELS: Record<string, string> = {
   awaiting_approval: 'waiting for approval',
   scheduled: 'approved, waiting for the date it runs',
   executing: 'being carried out',
-  with_specialist: 'with an IT specialist',
+  with_specialist: 'with the support team',
   resolved_provisional: 'resolved, waiting for the requester to confirm or reopen',
   verified: 'closed as resolved',
   closed_not_billable: 'closed',
@@ -180,11 +181,11 @@ export const readApiFailure = (error: unknown): ApiFailure | undefined => {
 // What the model should do next for the codes the Sanka Bot requester routes return.
 const DESK_ERROR_HINTS: Record<string, string> = {
   DESK_NOT_ENABLED:
-    'The desk_* tools work only in workspaces with Sanka Bot switched on. Tell the user to raise the request with their IT team the usual way; do not file it with create_ticket instead.',
+    'The desk_* tools work only in workspaces with Sanka Bot switched on. Tell the user to raise the request with their team the usual way; do not file it with create_ticket instead.',
   DESK_REQUESTER_NOT_IN_DIRECTORY:
-    'The company directory does not list this account as an active member, so Sanka Bot takes no requests from it. The user should contact their IT team.',
+    'The company directory does not list this account as an active member, so Sanka Bot takes no requests from it. The user should contact their workspace admin.',
   DESK_REQUESTER_ACCOUNT_REQUIRED:
-    'Filing Sanka Bot requests from an AI client needs a Sanka account in this workspace. The user should contact their IT team.',
+    'Filing Sanka Bot requests from an AI client needs a Sanka account in this workspace. The user should contact their workspace admin.',
   DESK_TICKET_NOT_FOUND:
     'Only requests the connected user filed can be read here; desk_list_my_tickets lists them.',
   WORKSPACE_CONTEXT_MISMATCH:
@@ -339,7 +340,7 @@ const describeTicket = (ticket: JsonRecord): string[] => {
     ...(ticket['waiting_on'] === 'approval' ? approvalLines(readRecord(ticket['pending_approval'])) : []),
     ...(ticket['state_reason'] === 'credits_required' ?
       [
-        "The change was cancelled because the workspace's Sanka Credits ran out (DESK_CREDITS_REQUIRED), and the request went to the company's IT. Tell the person; a workspace admin can add Sanka Credits, then the Action can be run again.",
+        "The change was cancelled because the workspace's Sanka Credits ran out (DESK_CREDITS_REQUIRED), and the request went to the company's support team. Tell the person; a workspace admin can add Sanka Credits, then the Action can be run again.",
       ]
     : []),
     ...(actionList ?
@@ -450,9 +451,9 @@ export const defineDeskTool = (definition: DeskToolDefinition): McpTool => ({
 
 export const deskCreateTicketTool = defineDeskTool({
   name: 'desk_create_ticket',
-  title: 'File an IT request with Sanka Bot',
+  title: 'File a request with Sanka Bot',
   description:
-    "File an IT request for the connected user with their company's IT service desk in Sanka Bot: access, accounts, login problems, a joiner or leaver, app settings or an IT question, in the user's own words. For a request about another person, such as a new hire or a leaver, pass their e-mail as subject_email. Sanka Bot may answer, ask follow-up questions or need approvals before anything changes; this tool cannot approve anything. Follow the request with desk_get_ticket_status or on the Sanka Bot page (console_url); Sanka Bot also posts status changes where a request came from, such as Slack or e-mail. It always files a ticket with a number, even where a Sanka Bot chat is not a ticket. In a chat, Sanka Bot does not pass a request to a person by itself: when it can't do something it says so and offers a ticket, and it opens one when the person asks. Workspaces without Sanka Bot answer DESK_NOT_ENABLED; never file IT requests with create_ticket instead. To retry, pass the client_key of the first attempt; without one, the same text within the hour returns the first request instead of a duplicate.",
+    "File a work request for the connected user with Sanka Bot in their workspace—across sales, operations, finance, HR, or IT—in the user's own words. For a request about another person, pass their e-mail as subject_email. Sanka Bot may answer, ask follow-up questions or need approvals before anything changes; this tool cannot approve anything. Follow the request with desk_get_ticket_status or on the Sanka Bot page (console_url); Sanka Bot also posts status changes where a request came from, such as Slack or e-mail. It always files a ticket with a number, even where a Sanka Bot chat is not a ticket. In a chat, Sanka Bot does not pass a request to a person by itself: when it can't do something it says so and offers a ticket, and it opens one when the person asks. Workspaces without Sanka Bot answer DESK_NOT_ENABLED; never file Sanka Bot requests with create_ticket instead. To retry, pass the client_key of the first attempt; without one, the same text within the hour returns the first request instead of a duplicate.",
   operation: 'write',
   httpMethod: 'post',
   httpPath: MY_TICKETS_PATH,
@@ -466,7 +467,7 @@ export const deskCreateTicketTool = defineDeskTool({
         type: 'string',
         minLength: 1,
         maxLength: TEXT_MAX_LENGTH,
-        description: "The request in the requester's own words, with the details IT needs.",
+        description: "The request in the requester's own words, with the details needed to act on it.",
       },
       subject_email: {
         type: 'string',
@@ -514,7 +515,7 @@ export const deskCreateTicketTool = defineDeskTool({
       .map(readRecord)
       .find((message) => message?.['direction'] === 'inbound')?.['body'];
     const receivedAt = Date.parse(readString(ticket['received_at']) ?? '');
-    const desk = `the IT service desk of ${workspace.name ?? workspace.code ?? workspace.id}`;
+    const desk = `Sanka Bot in ${workspace.name ?? workspace.code ?? workspace.id}`;
     const lead =
       receivedAt < startedAt - EARLIER_FILING_MS ?
         `This request was already filed with ${desk} as ${reference} at ${readString(
@@ -545,7 +546,7 @@ export const deskGetTicketStatusTool = defineDeskTool({
   name: 'desk_get_ticket_status',
   title: 'Get the status of a Sanka Bot request',
   description:
-    "Read one of the connected user's own IT requests with their company's IT service desk in Sanka Bot, including those desk_run_action filed: its state, who it waits for, the question Sanka Bot asks, the latest messages and the Sanka Bot page link. While it waits for approval it gives the approval page (pending_approval.approval_url): give it to the person; never try to approve. state_reason credits_required means the Sanka Credits ran out and the change was cancelled: say so, and that a workspace admin can add credits. Pass the ticket as its UUID or number (#123). A chat with Sanka Bot that is not a ticket yet (ticket_opened false, no number) is read by its UUID; tickets lists the tickets it opened, was added to or read. Answering, confirming, reopening and approving happen on the Sanka Bot page or where the request came from; these tools cannot do them. Requests filed by other people are not found.",
+    "Read one of the connected user's own requests in Sanka Bot, including those desk_run_action filed: its state, who it waits for, the question Sanka Bot asks, the latest messages and the Sanka Bot page link. While it waits for approval it gives the approval page (pending_approval.approval_url): give it to the person; never try to approve. state_reason credits_required means the Sanka Credits ran out and the change was cancelled: say so, and that a workspace admin can add credits. Pass the ticket as its UUID or number (#123). A chat with Sanka Bot that is not a ticket yet (ticket_opened false, no number) is read by its UUID; tickets lists the tickets it opened, was added to or read. Answering, confirming, reopening and approving happen on the Sanka Bot page or where the request came from; these tools cannot do them. Requests filed by other people are not found.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: `${MY_TICKETS_PATH}/{ticket}`,
@@ -580,7 +581,7 @@ export const deskListMyTicketsTool = defineDeskTool({
   name: 'desk_list_my_tickets',
   title: 'List my Sanka Bot requests',
   description:
-    "List the connected user's own IT requests with their company's IT service desk in Sanka Bot, newest first: number, title, state, who each waits for and where it came from (Slack, Teams, e-mail, the Sanka Bot page or an AI client). state picks open (the default), closed or all requests. Use desk_get_ticket_status for one request's questions and messages. Workspaces without Sanka Bot answer DESK_NOT_ENABLED.",
+    "List the connected user's own requests in Sanka Bot, newest first: number, title, state, who each waits for and where it came from (Slack, Teams, e-mail, the Sanka Bot page or an AI client). state picks open (the default), closed or all requests. Use desk_get_ticket_status for one request's questions and messages. Workspaces without Sanka Bot answer DESK_NOT_ENABLED.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: MY_TICKETS_PATH,
@@ -763,7 +764,7 @@ const actionLine = (action: JsonRecord): string => {
     `- ${readString(action['operation_key']) ?? '?'}: ${readString(action['purpose']) ?? ''}`,
     ...(systems.length > 0 ? [`on ${systems.join(', ')}`] : []),
     `you may: ${readString(access?.['mode']) ?? '?'}`,
-    action['executable'] === false ? 'Sanka Bot prepares it and IT carries it out' : 'automatic',
+    action['executable'] === false ? 'Sanka Bot prepares it and your team carries it out' : 'automatic',
     ...(inputs.length > 0 ? [`inputs: ${inputs.join(', ')}`] : []),
   ].join(' · ');
 };
@@ -795,9 +796,9 @@ const decisionLine = (preview: JsonRecord): string => {
         ' and ',
       )}; an approver decides it in Sanka, never these tools.`;
     case 'proposal':
-      return "Once filed, Sanka Bot prepares it and the company's IT carries it out.";
+      return "Once filed, Sanka Bot prepares it and the company's team carries it out.";
     case 'no_approver':
-      return "Nobody could approve it, so once filed it goes to the company's IT.";
+      return "Nobody could approve it, so once filed it goes to the company's team.";
     default:
       return '';
   }
@@ -825,7 +826,7 @@ export const deskListActionsTool = defineDeskTool({
   name: 'desk_list_actions',
   title: 'List the Sanka Bot Actions I can ask for',
   description:
-    "List the Sanka Bot Actions the connected person can ask for in this workspace: the changes Sanka Bot makes in the company's systems, in chat or in a Sanka Bot Workflow, such as setting up or removing a HubSpot, Salesforce, Google, Okta, Microsoft 365, Slack or Sanka account, giving access, assigning a license, a Gmail setting or a Google Calendar change (sharing a calendar, a meeting room, handing over meetings, scheduling an interview). Each has its purpose, what it is not for, the systems it touches, whether Sanka Bot makes the change or IT carries it out, what the integration's rule lets this person do (access.mode run, request = always waits for an approver, none = refused) and the JSON Schema of its inputs. Pick the Action that fits, then call desk_preview_action; when none fits or the mode is none, offer to file an ordinary IT request with desk_create_ticket.",
+    "List the Sanka Bot Actions the connected person can ask for in this workspace: the changes Sanka Bot makes across connected business systems (Sanka CRM/ERP, HubSpot, Salesforce, QuickBooks, Xero, Google Workspace, Microsoft 365, Slack, Okta, Zoom, and more) in chat or in a Sanka Bot Workflow. Each has its purpose, what it is not for, the systems it touches, whether Sanka Bot makes the change or your team carries it out, what the integration's rule lets this person do (access.mode run, request = always waits for an approver, none = refused) and the JSON Schema of its inputs. Pick the Action that fits, then call desk_preview_action; when none fits or the mode is none, offer to file a Sanka Bot request with desk_create_ticket.",
   operation: 'read',
   resource: 'desk_actions',
   failureLead: 'Could not read Sanka Bot Actions',
@@ -845,7 +846,7 @@ export const deskListActionsTool = defineDeskTool({
           'Preview the one that fits with desk_preview_action before filing anything.',
         ]
       : [
-          'No Sanka Bot Actions are offered to this person here. Offer to file an IT request with desk_create_ticket.',
+          'No Sanka Bot Actions are offered to this person here. Offer to file a Sanka Bot request with desk_create_ticket.',
         ];
     return deskResult(data, lines);
   },
@@ -854,7 +855,7 @@ export const deskListActionsTool = defineDeskTool({
 export const deskPreviewActionTool = defineDeskTool({
   name: 'desk_preview_action',
   title: 'Preview a Sanka Bot Action',
-  description: `Preview a Sanka Bot Action from desk_list_actions with its inputs, as the connected person, with nothing filed and nothing changed: the integration's rule (decision will_run, needs_approval, proposal, no_approver or not_allowed), the planned changes, the risk, who would approve it, the Sanka Credits it costs against what the workspace has, and the plan_hash. Show the preview to the person and ask "${ASK_TO_FILE}"; call desk_run_action only after their yes. When credits_short is true, tell them first that the workspace's Sanka Credits ran out and that a workspace admin can add them at credits_url. When the decision is not_allowed, give the refusal's reason and offer to file an ordinary IT request with desk_create_ticket instead.`,
+  description: `Preview a Sanka Bot Action from desk_list_actions with its inputs, as the connected person, with nothing filed and nothing changed: the integration's rule (decision will_run, needs_approval, proposal, no_approver or not_allowed), the planned changes, the risk, who would approve it, the Sanka Credits it costs against what the workspace has, and the plan_hash. Show the preview to the person and ask "${ASK_TO_FILE}"; call desk_run_action only after their yes. When credits_short is true, tell them first that the workspace's Sanka Credits ran out and that a workspace admin can add them at credits_url. When the decision is not_allowed, give the refusal's reason and offer to file a Sanka Bot request with desk_create_ticket instead.`,
   operation: 'read',
   resource: 'desk_actions',
   failureLead: 'Could not preview the Sanka Bot Action',
@@ -984,7 +985,7 @@ export const deskRunActionTool = defineDeskTool({
     const preview = readRecord(data['preview']) ?? {};
     const reference = readString(ticket['reference']) ?? readString(ticket['id']) ?? '?';
     const receivedAt = Date.parse(readString(ticket['received_at']) ?? '');
-    const desk = `the IT service desk of ${workspace.name ?? workspace.code ?? workspace.id}`;
+    const desk = `Sanka Bot in ${workspace.name ?? workspace.code ?? workspace.id}`;
     const credits = preview['credits_short'] === true ? creditsLine(preview) : undefined;
     return deskResult(
       data,
