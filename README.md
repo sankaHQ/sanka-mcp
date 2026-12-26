@@ -1,5 +1,7 @@
 # Sanka MCP Server
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-sankahq-sanka-mcp-9f17cb78/badge.svg)](https://www.tensorblock.co/mcp/servers/github-sankahq-sanka-mcp-9f17cb78)
+
 The official hosted remote MCP server for Sanka. It lets AI agents handle Sanka Bot tickets, Sanka records, approvals and workflows, and app migrations, with OAuth sign-in.
 
 The server runs at `https://mcp.sanka.com/mcp` over Streamable HTTP. With it, an agent can:
