@@ -7,7 +7,10 @@ import * as cargoCatalogTools from '../../packages/mcp-server/src/cargo-catalog-
 import * as crmTools from '../../packages/mcp-server/src/crm-tools';
 import * as demoTools from '../../packages/mcp-server/src/demo-tools';
 import * as docsSearchTool from '../../packages/mcp-server/src/docs-search-tool';
+import * as leadIntelligenceTools from '../../packages/mcp-server/src/lead-intelligence-tools';
+import * as messagingChannelTools from '../../packages/mcp-server/src/messaging-channel-tools';
 import * as presentationTools from '../../packages/mcp-server/src/presentation-tools';
+import * as salesOpsTools from '../../packages/mcp-server/src/sales-ops-tools';
 import * as sankaBuyTools from '../../packages/mcp-server/src/sanka-buy-tools';
 import * as transferTools from '../../packages/mcp-server/src/transfer-tools';
 import * as watchtowerTools from '../../packages/mcp-server/src/watchtower-tools';
@@ -26,7 +29,10 @@ const TOOL_MODULES: Record<string, Record<string, unknown>> = {
   'crm-tools': crmTools,
   'demo-tools': demoTools,
   'docs-search-tool': docsSearchTool,
+  'lead-intelligence-tools': leadIntelligenceTools,
+  'messaging-channel-tools': messagingChannelTools,
   'presentation-tools': presentationTools,
+  'sales-ops-tools': salesOpsTools,
   'sanka-buy-tools': sankaBuyTools,
   'transfer-tools': transferTools,
   'watchtower-tools': watchtowerTools,
