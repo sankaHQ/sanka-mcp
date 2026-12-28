@@ -8,6 +8,7 @@
 //   Pre-Call Briefs, Calendar no-show, and Form views.
 import { readRecord, readString } from './tool-factories';
 import { requireAuthentication } from './tool-auth';
+import { salesPublishingTools } from './sales-publishing-tools';
 import { asErrorResult, McpTool, ToolCallResult } from './types';
 
 const SALES_OPS_BASE = '/api/v2/sales-ops';
@@ -1793,4 +1794,5 @@ export const salesOpsTools: McpTool[] = [
   updateDealBuyingGatesTool,
   logSocialInteractionTool,
   listSocialInteractionsTool,
+  ...salesPublishingTools,
 ];
