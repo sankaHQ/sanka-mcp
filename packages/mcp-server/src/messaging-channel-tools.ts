@@ -1,4 +1,4 @@
-// Hand-written MCP tools for Omnichannel Messaging (WhatsApp, LINE, Messenger):
+// Hand-written MCP tools for Omnichannel Messaging (WhatsApp, LINE, Messenger, Instagram):
 // list channels & templates, read thread state, link thread to CRM contact, manage consent,
 // and send replies with idempotency keys.
 import { readRecord, readString } from './tool-factories';
@@ -46,20 +46,21 @@ export const listMessagingChannelsTool: McpTool = {
   metadata: {
     resource: 'messaging_channels',
     operation: 'read',
-    tags: ['messaging', 'whatsapp', 'line', 'channels'],
+    tags: ['messaging', 'whatsapp', 'line', 'instagram', 'channels'],
     httpMethod: 'get',
     httpPath: `${BASE_PATH}/channels`,
     operationId: 'messaging_channels.list',
   },
   tool: {
     name: 'list_messaging_channels',
-    title: 'List workspace messaging channels (WhatsApp, LINE, Messenger)',
-    description: 'List connected WhatsApp, LINE, and Messenger channels available in the current workspace.',
+    title: 'List workspace messaging channels (WhatsApp, LINE, Messenger, Instagram)',
+    description:
+      'List connected WhatsApp, LINE, Messenger, and Instagram channels available in the current workspace.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     outputSchema: OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
     annotations: {
-      title: 'List workspace messaging channels (WhatsApp, LINE, Messenger)',
+      title: 'List workspace messaging channels (WhatsApp, LINE, Messenger, Instagram)',
       ...READ_ANNOTATIONS,
     },
   },
@@ -168,16 +169,16 @@ export const sendMessagingThreadMessageTool: McpTool = {
   metadata: {
     resource: 'messaging_channels',
     operation: 'write',
-    tags: ['messaging', 'whatsapp', 'line', 'reply'],
+    tags: ['messaging', 'whatsapp', 'line', 'instagram', 'reply'],
     httpMethod: 'post',
     httpPath: `${BASE_PATH}/threads/{thread_id}/messages`,
     operationId: 'messaging_channels.threads.send',
   },
   tool: {
     name: 'send_messaging_thread_message',
-    title: 'Send a reply to a WhatsApp/LINE/Messenger thread',
+    title: 'Send a reply to a WhatsApp/LINE/Messenger/Instagram thread',
     description:
-      'Send a text or template message to an existing messaging thread (WhatsApp, LINE, or Messenger). Pass idempotency_key to prevent duplicate sends on retry.',
+      'Send a text or template message to an existing messaging thread (WhatsApp, LINE, Messenger, or Instagram DM). Pass idempotency_key to prevent duplicate sends on retry.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -222,16 +223,16 @@ export const sendMessagingContactMessageTool: McpTool = {
   metadata: {
     resource: 'messaging_channels',
     operation: 'write',
-    tags: ['messaging', 'whatsapp', 'line', 'outreach'],
+    tags: ['messaging', 'whatsapp', 'line', 'instagram', 'outreach'],
     httpMethod: 'post',
     httpPath: `${BASE_PATH}/contacts/{contact_id}/messages`,
     operationId: 'messaging_channels.contacts.send',
   },
   tool: {
     name: 'send_messaging_contact_message',
-    title: 'Send a WhatsApp/LINE/Messenger message to a CRM contact',
+    title: 'Send a WhatsApp/LINE/Messenger/Instagram message to a CRM contact',
     description:
-      'Send a text or template message directly to a CRM contact over a connected WhatsApp, LINE, or Messenger channel.',
+      'Send a text or template message directly to a CRM contact over a connected WhatsApp, LINE, Messenger, or Instagram channel.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

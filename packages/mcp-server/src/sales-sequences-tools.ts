@@ -447,7 +447,7 @@ export const createSalesSequenceTool: McpTool = {
     name: 'create_sales_sequence',
     title: 'Create a sales outreach sequence',
     description:
-      'Create a new multi-step sales outreach sequence (email, call, or LinkedIn steps, optional per-step AI drafting and prompt, send window, and booking settings).',
+      'Create a new multi-step sales outreach sequence (email, call, LinkedIn, or WhatsApp steps, optional per-step AI drafting and prompt, send window, and booking settings).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -462,11 +462,13 @@ export const createSalesSequenceTool: McpTool = {
             type: 'object',
             additionalProperties: true,
             properties: {
-              step_type: { type: 'string', enum: ['email', 'call', 'linkedin'] },
+              step_type: { type: 'string', enum: ['email', 'call', 'linkedin', 'whatsapp'] },
               linkedin_action: {
                 type: ['string', 'null'],
                 enum: ['connect', 'message', 'view_profile', null],
               },
+              whatsapp_channel_id: { type: ['string', 'null'] },
+              whatsapp_template_id: { type: ['string', 'null'] },
               subject: { type: ['string', 'null'] },
               body: { type: 'string' },
               delay_days: { type: 'integer', minimum: 0, maximum: 30 },

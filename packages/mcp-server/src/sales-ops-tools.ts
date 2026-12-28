@@ -155,6 +155,8 @@ export const createOfferShareTool: McpTool = {
         summary: { type: 'string', maxLength: 4000 },
         deliverables: { type: 'array', items: { type: 'string' }, maxItems: 50 },
         deposit_percent: { type: 'number', exclusiveMinimum: 0, maximum: 100 },
+        discount_percent: { type: 'number', minimum: 0, maximum: 100 },
+        margin_percent: { type: 'number', minimum: -100, maximum: 100 },
         expires_in_days: { type: 'integer', minimum: 1, maximum: 365 },
         include_stripe_checkout: { type: 'boolean' },
         stripe_success_url: { type: 'string', maxLength: 1000 },
@@ -225,7 +227,7 @@ export const listOfferSharesTool: McpTool = {
         estimate_id: { type: 'string' },
         buyer_status: {
           type: 'string',
-          enum: ['sent', 'viewed', 'accepted', 'changes_requested', 'expired'],
+          enum: ['pending_approval', 'sent', 'viewed', 'accepted', 'changes_requested', 'expired'],
         },
         payment_status: { type: 'string', enum: ['none', 'pending', 'paid', 'expired'] },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
@@ -1240,6 +1242,525 @@ export const listFormViewsTool: McpTool = {
   },
 };
 
+// ------------------------------------------------------------------ 7. P1 Discount Guardrails & Approvals
+
+export const getDiscountGuardrailTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'read',
+    tags: ['sales', 'offers', 'discount', 'approvals'],
+    httpMethod: 'get',
+    httpPath: `${SALES_OPS_BASE}/discount-guardrails`,
+    operationId: 'sales_ops.discount_guardrails.get',
+  },
+  tool: {
+    name: 'get_discount_guardrail',
+    title: 'Get workspace discount & margin approval guardrail',
+    description:
+      'Read workspace discount guardrail thresholds (max_auto_discount_percent, min_margin_percent, block_send_until_approved, approver_user_id) governing Offer Share lock/approval.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'Get workspace discount & margin approval guardrail', ...READ_ANNOTATIONS },
+  },
+  handler: async ({ reqContext }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Get workspace discount guardrail',
+    });
+    if (authError) return authError;
+    const response = await reqContext.client.get(`${SALES_OPS_BASE}/discount-guardrails`);
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Workspace discount guardrail: max_auto_discount=${String(
+        data['max_auto_discount_percent'] ?? 15,
+      )}%, block_send_until_approved=${String(data['block_send_until_approved'] ?? true)}.`,
+    );
+  },
+};
+
+export const updateDiscountGuardrailTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'write',
+    tags: ['sales', 'offers', 'discount', 'approvals'],
+    httpMethod: 'put',
+    httpPath: `${SALES_OPS_BASE}/discount-guardrails`,
+    operationId: 'sales_ops.discount_guardrails.update',
+  },
+  tool: {
+    name: 'update_discount_guardrail',
+    title: 'Configure workspace discount & margin approval guardrail',
+    description:
+      'Set max_auto_discount_percent, optional min_margin_percent, block_send_until_approved, and optional approver_user_id. Offers breaching the guardrail are locked in pending_approval until approved.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        max_auto_discount_percent: { type: 'number', minimum: 0, maximum: 100 },
+        min_margin_percent: { type: ['number', 'null'], minimum: 0, maximum: 100 },
+        block_send_until_approved: { type: 'boolean' },
+        approver_user_id: { type: ['integer', 'null'], minimum: 1 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Configure workspace discount & margin approval guardrail',
+      ...WRITE_ANNOTATIONS,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Configure workspace discount guardrail',
+    });
+    if (authError) return authError;
+    const response = await reqContext.client.put(`${SALES_OPS_BASE}/discount-guardrails`, {
+      body: args ?? {},
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Updated discount guardrail (max_auto_discount=${String(data['max_auto_discount_percent'] ?? 15)}%).`,
+    );
+  },
+};
+
+export const approveOfferDiscountTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'write',
+    tags: ['sales', 'offers', 'discount', 'approvals', 'stripe'],
+    httpMethod: 'post',
+    httpPath: `${SALES_OPS_BASE}/offers/{offer_id}/approve-discount`,
+    operationId: 'sales_ops.offers.approve_discount',
+  },
+  tool: {
+    name: 'approve_offer_discount',
+    title: 'Approve a locked offer discount and unlock buyer link',
+    description:
+      'Approve an Offer Share held in pending_approval due to discount/margin guardrails, unlocking the buyer public link and optionally generating the Stripe Checkout URL.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['offer_id'],
+      properties: {
+        offer_id: { type: 'string' },
+        note: { type: 'string', maxLength: 2000 },
+        generate_stripe_checkout: { type: 'boolean' },
+        stripe_success_url: { type: 'string', maxLength: 1000 },
+        stripe_cancel_url: { type: 'string', maxLength: 1000 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Approve a locked offer discount and unlock buyer link',
+      ...WRITE_ANNOTATIONS,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Approve offer discount',
+    });
+    if (authError) return authError;
+    const offerId = readString(args?.['offer_id']);
+    if (!offerId || !UUID_PATTERN.test(offerId)) {
+      return asErrorResult('offer_id must be a valid UUID.');
+    }
+    const { offer_id: _id, ...body } = args ?? {};
+    void _id;
+    const response = await reqContext.client.post(`${SALES_OPS_BASE}/offers/${offerId}/approve-discount`, {
+      body,
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Approved discount on Offer ${offerId}; status is now ${readString(data['buyer_status']) ?? 'sent'}.`,
+    );
+  },
+};
+
+// ------------------------------------------------------------------ 8. P1 Qualification & SDR->FDE Handoff
+
+export const recordQualificationAndHandoffTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'write',
+    tags: ['sales', 'qualification', 'handoff', 'sdr', 'fde'],
+    httpMethod: 'post',
+    httpPath: `${SALES_OPS_BASE}/qualifications`,
+    operationId: 'sales_ops.qualifications.record',
+  },
+  tool: {
+    name: 'record_qualification_and_handoff',
+    title: 'Record structured lead qualification and optional SDR-to-FDE handoff',
+    description:
+      'Store structured qualification fields (problem, urgency, desired_outcome, blockers, budget_range, decision_process, fit_score, disqualified_reason/deferred_until, next_step). When qualified and handoff_to_user_id is set, transfers Contact/Deal ownership and records the qualified lifecycle event.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['problem'],
+      properties: {
+        contact_id: { type: 'string' },
+        company_id: { type: 'string' },
+        deal_id: { type: 'string' },
+        problem: { type: 'string', minLength: 1, maxLength: 4000 },
+        urgency: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] },
+        desired_outcome: { type: 'string', maxLength: 4000 },
+        blockers: { type: 'string', maxLength: 4000 },
+        budget_range: { type: 'string', maxLength: 160 },
+        decision_process: { type: 'string', maxLength: 2000 },
+        fit_score: {
+          type: 'string',
+          enum: ['strong_fit', 'moderate_fit', 'poor_fit', 'disqualified', 'deferred'],
+        },
+        disqualified_reason: { type: 'string', maxLength: 2000 },
+        deferred_until: { type: 'string', description: 'YYYY-MM-DD' },
+        next_step: { type: 'string', maxLength: 1000 },
+        handoff_to_user_id: { type: 'integer', minimum: 1 },
+        source: { type: 'string', maxLength: 64 },
+        channel: { type: 'string', maxLength: 32 },
+        cohort_type: { type: 'string', enum: ['outbound', 'inbound'] },
+        idempotency_key: { type: 'string', minLength: 8, maxLength: 160 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Record structured lead qualification and optional SDR-to-FDE handoff',
+      ...WRITE_ANNOTATIONS,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Record structured lead qualification',
+    });
+    if (authError) return authError;
+    const headers = idempotencyHeaders(args);
+    const { idempotency_key: _key, ...body } = args ?? {};
+    void _key;
+    const response = await reqContext.client.post(`${SALES_OPS_BASE}/qualifications`, {
+      body,
+      ...(headers ? { headers } : {}),
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Recorded qualification ${readString(data['id']) ?? ''} (fit=${
+        readString(data['fit_score']) ?? 'moderate_fit'
+      }, owner_transferred=${String(data['owner_transferred'] ?? false)}).`,
+    );
+  },
+};
+
+export const listQualificationsTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'read',
+    tags: ['sales', 'qualification', 'handoff'],
+    httpMethod: 'get',
+    httpPath: `${SALES_OPS_BASE}/qualifications`,
+    operationId: 'sales_ops.qualifications.list',
+  },
+  tool: {
+    name: 'list_qualifications',
+    title: 'List structured sales qualification & handoff records',
+    description:
+      'List qualification records including problem, urgency, fit_score, SDR-to-FDE owner transfer status, and disqualified/deferred reasons.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        deal_id: { type: 'string' },
+        contact_id: { type: 'string' },
+        fit_score: {
+          type: 'string',
+          enum: ['strong_fit', 'moderate_fit', 'poor_fit', 'disqualified', 'deferred'],
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'List structured sales qualifications', ...READ_ANNOTATIONS },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'List structured sales qualifications',
+    });
+    if (authError) return authError;
+    const response = await reqContext.client.get(`${SALES_OPS_BASE}/qualifications`, {
+      query: args ?? {},
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    const items = Array.isArray(data['items']) ? data['items'] : [];
+    return okResult(data, `Found ${items.length} qualification record(s).`);
+  },
+};
+
+// ------------------------------------------------------------------ 9. P1 Enterprise Buying Gates
+
+export const getDealBuyingGatesTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'read',
+    tags: ['sales', 'deals', 'enterprise', 'buying_gates'],
+    httpMethod: 'get',
+    httpPath: `${SALES_OPS_BASE}/deals/{deal_id}/buying-gates`,
+    operationId: 'sales_ops.buying_gates.get',
+  },
+  tool: {
+    name: 'get_deal_buying_gates',
+    title: 'Get enterprise buying gates checklist for a Deal',
+    description:
+      'Inspect enterprise buying gates (IT Security, Finance, Legal, Procurement, Executive Sponsor, Technical PoC) and clearance summary for a Deal.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['deal_id'],
+      properties: {
+        deal_id: { type: 'string' },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'Get enterprise buying gates checklist for a Deal', ...READ_ANNOTATIONS },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Get enterprise buying gates checklist',
+    });
+    if (authError) return authError;
+    const dealId = readString(args?.['deal_id']);
+    if (!dealId || !UUID_PATTERN.test(dealId)) {
+      return asErrorResult('deal_id must be a valid UUID.');
+    }
+    const response = await reqContext.client.get(`${SALES_OPS_BASE}/deals/${dealId}/buying-gates`);
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Deal ${dealId} buying gates: ${String(data['approved_count'] ?? 0)}/${String(
+        data['total'] ?? 0,
+      )} cleared (blocked=${String(data['blocked_count'] ?? 0)}).`,
+    );
+  },
+};
+
+export const updateDealBuyingGatesTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'write',
+    tags: ['sales', 'deals', 'enterprise', 'buying_gates'],
+    httpMethod: 'put',
+    httpPath: `${SALES_OPS_BASE}/deals/{deal_id}/buying-gates`,
+    operationId: 'sales_ops.buying_gates.update',
+  },
+  tool: {
+    name: 'update_deal_buying_gates',
+    title: 'Upsert enterprise buying gates checklist for a Deal',
+    description:
+      'Create or update IT Security, Finance, Legal, Procurement, Executive Sponsor, Technical PoC, or custom buying gates with stakeholder links, due dates, and blocker notes.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['deal_id', 'gates'],
+      properties: {
+        deal_id: { type: 'string' },
+        gates: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 20,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['gate_key', 'label'],
+            properties: {
+              gate_key: {
+                type: 'string',
+                enum: [
+                  'it_security',
+                  'finance',
+                  'legal',
+                  'procurement',
+                  'executive_sponsor',
+                  'technical_poc',
+                  'custom',
+                ],
+              },
+              label: { type: 'string', minLength: 1, maxLength: 160 },
+              status: {
+                type: 'string',
+                enum: ['not_started', 'in_review', 'blocked', 'approved', 'waived'],
+              },
+              stakeholder_contact_id: { type: 'string' },
+              stakeholder_name: { type: 'string', maxLength: 200 },
+              owner_user_id: { type: 'integer', minimum: 1 },
+              due_date: { type: 'string', description: 'YYYY-MM-DD' },
+              blocker_note: { type: 'string', maxLength: 2000 },
+            },
+          },
+        },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Upsert enterprise buying gates checklist for a Deal',
+      ...WRITE_ANNOTATIONS,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Upsert enterprise buying gates checklist',
+    });
+    if (authError) return authError;
+    const dealId = readString(args?.['deal_id']);
+    if (!dealId || !UUID_PATTERN.test(dealId)) {
+      return asErrorResult('deal_id must be a valid UUID.');
+    }
+    const { deal_id: _id, ...body } = args ?? {};
+    void _id;
+    const response = await reqContext.client.put(`${SALES_OPS_BASE}/deals/${dealId}/buying-gates`, {
+      body,
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Updated buying gates for Deal ${dealId}: ${String(data['approved_count'] ?? 0)}/${String(
+        data['total'] ?? 0,
+      )} cleared (all_cleared=${String(data['all_cleared'] ?? false)}).`,
+    );
+  },
+};
+
+// ------------------------------------------------------------------ 10. P1 Assisted Social Interactions
+
+export const logSocialInteractionTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'write',
+    tags: ['sales', 'social', 'linkedin', 'instagram', 'outbound', 'inbound'],
+    httpMethod: 'post',
+    httpPath: `${SALES_OPS_BASE}/social-interactions`,
+    operationId: 'sales_ops.social_interactions.log',
+  },
+  tool: {
+    name: 'log_social_interaction',
+    title: 'Log a human-assisted LinkedIn, Instagram, X, or WhatsApp interaction',
+    description:
+      'Persist a social DM, comment reply, connection request, or post engagement in Sanka CRM and automatically record its matching sales lifecycle event for cohort reporting.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['platform', 'interaction_kind', 'direction', 'content_excerpt'],
+      properties: {
+        platform: { type: 'string', enum: ['linkedin', 'instagram', 'x', 'whatsapp', 'other'] },
+        interaction_kind: {
+          type: 'string',
+          enum: [
+            'dm_sent',
+            'dm_received',
+            'comment_reply',
+            'comment_received',
+            'connection_request',
+            'post_engagement',
+          ],
+        },
+        direction: { type: 'string', enum: ['outbound', 'inbound'] },
+        contact_id: { type: 'string' },
+        company_id: { type: 'string' },
+        deal_id: { type: 'string' },
+        external_handle: { type: 'string', maxLength: 160 },
+        external_profile_url: { type: 'string', maxLength: 1000 },
+        external_post_url: { type: 'string', maxLength: 1000 },
+        content_excerpt: { type: 'string', minLength: 1, maxLength: 4000 },
+        source: { type: 'string', maxLength: 64 },
+        campaign_ref: { type: 'string', maxLength: 160 },
+        cohort_type: { type: 'string', enum: ['outbound', 'inbound'] },
+        occurred_at: { type: 'string' },
+        idempotency_key: { type: 'string', minLength: 8, maxLength: 160 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: {
+      title: 'Log a human-assisted LinkedIn, Instagram, X, or WhatsApp interaction',
+      ...WRITE_ANNOTATIONS,
+    },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'Log social interaction',
+    });
+    if (authError) return authError;
+    const headers = idempotencyHeaders(args);
+    const { idempotency_key: _key, ...body } = args ?? {};
+    void _key;
+    const response = await reqContext.client.post(`${SALES_OPS_BASE}/social-interactions`, {
+      body,
+      ...(headers ? { headers } : {}),
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    return okResult(
+      data,
+      `Logged ${readString(data['platform']) ?? 'social'} ${
+        readString(data['interaction_kind']) ?? 'interaction'
+      } (${readString(data['id']) ?? ''}).`,
+    );
+  },
+};
+
+export const listSocialInteractionsTool: McpTool = {
+  metadata: {
+    resource: 'sales_ops',
+    operation: 'read',
+    tags: ['sales', 'social', 'linkedin', 'instagram'],
+    httpMethod: 'get',
+    httpPath: `${SALES_OPS_BASE}/social-interactions`,
+    operationId: 'sales_ops.social_interactions.list',
+  },
+  tool: {
+    name: 'list_social_interactions',
+    title: 'List logged LinkedIn, Instagram, X, and WhatsApp social interactions',
+    description: 'List persisted social interactions filtered by platform, contact_id, or deal_id.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        platform: { type: 'string', enum: ['linkedin', 'instagram', 'x', 'whatsapp', 'other'] },
+        contact_id: { type: 'string' },
+        deal_id: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    securitySchemes: [{ type: 'oauth2' }],
+    annotations: { title: 'List logged social interactions', ...READ_ANNOTATIONS },
+  },
+  handler: async ({ reqContext, args }) => {
+    const authError = requireAuthentication({
+      reqContext,
+      toolTitle: 'List logged social interactions',
+    });
+    if (authError) return authError;
+    const response = await reqContext.client.get(`${SALES_OPS_BASE}/social-interactions`, {
+      query: args ?? {},
+    });
+    const data = readRecord(unwrapEnvelope(response)) ?? {};
+    const items = Array.isArray(data['items']) ? data['items'] : [];
+    return okResult(data, `Found ${items.length} social interaction(s).`);
+  },
+};
+
 export const salesOpsTools: McpTool[] = [
   resolveOrUpsertContactTool,
   createOfferShareTool,
@@ -1263,4 +1784,13 @@ export const salesOpsTools: McpTool[] = [
   listEstimateVersionsTool,
   updateRecordAssociationLabelsTool,
   listFormViewsTool,
+  getDiscountGuardrailTool,
+  updateDiscountGuardrailTool,
+  approveOfferDiscountTool,
+  recordQualificationAndHandoffTool,
+  listQualificationsTool,
+  getDealBuyingGatesTool,
+  updateDealBuyingGatesTool,
+  logSocialInteractionTool,
+  listSocialInteractionsTool,
 ];
