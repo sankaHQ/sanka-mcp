@@ -129,6 +129,7 @@ const cases: Array<{
     args: {
       query: 'refund',
       stage_id: STAGE,
+      state: 'open',
       assignee: 'Me',
       account_external_id: 'acct-9',
       priority: 'high',
@@ -140,7 +141,7 @@ const cases: Array<{
     requests: [
       {
         method: 'GET',
-        url: `${API}/inquiries?page=2&page_size=10&q=refund&stage_id=${STAGE}&account_external_id=acct-9&assignee_id=me&priority=high&include_archived=true`,
+        url: `${API}/inquiries?page=2&page_size=10&q=refund&stage_id=${STAGE}&account_external_id=acct-9&assignee_id=me&priority=high&state=open&include_archived=true`,
       },
     ],
     structuredContent: {

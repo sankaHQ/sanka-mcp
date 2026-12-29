@@ -43,6 +43,7 @@ const KNOWLEDGE_FILE_MAX_BYTES = 8 * 1024 * 1024;
 const KNOWLEDGE_FILE_MAX_BASE64 = Math.ceil(KNOWLEDGE_FILE_MAX_BYTES / 3) * 4;
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+const STATES = ['open', 'closed'] as const;
 const VISIBILITIES = ['public', 'internal'] as const;
 const FEATURE_REQUEST_STATUSES = [
   'new',
@@ -534,7 +535,7 @@ export const listInquiriesTool = defineInquiryTool({
   name: 'list_inquiries',
   title: 'List inquiries',
   description:
-    "List the workspace's Inquiries, the conversations its own customers start through Sanka's channels (chat widget, hosted link, e-mail, API or in-app); they appear in Messages next to the Gmail, Outlook, SMS, LINE and WhatsApp threads (list_workspace_messages). Newest activity first: display id, title, stage, the status the requester sees, priority, assignee, requester and account. A query that is an inquiry id (UUID) or display id (INQ-42) returns that inquiry, archived or not. Filter by stage_id or external_status_id (from list_inquiry_pipelines), assignee, the host's account or requester identifier, channel, priority or text. To count, pass limit 1 and read total (per stage: one call per stage_id). In Sanka's own workspace these are the Sanka Support tickets customers open in Sanka: account_external_id is the asking customer's Sanka workspace code (such as 76604258) and the account is that workspace. Not for Flow ticket records (list_tickets) or Sanka Bot IT requests (desk_*); a user's own tickets with Sanka Support, seen as the customer, are support_list_my_tickets.",
+    "List the workspace's Inquiries, the conversations its own customers start through Sanka's channels (chat widget, hosted link, e-mail, API or in-app); they appear in Messages next to the Gmail, Outlook, SMS, LINE and WhatsApp threads (list_workspace_messages). Newest activity first: display id, title, stage, the status the requester sees, priority, assignee, requester and account. A query that is an inquiry id (UUID) or display id (INQ-42) returns that inquiry, archived or not. Filter by state (open or closed), stage_id or external_status_id (from list_inquiry_pipelines), assignee, the host's account or requester identifier, channel, priority or text. To count, pass limit 1 and read total (per stage: one call per stage_id). In Sanka's own workspace these are the Sanka Support tickets customers open in Sanka: account_external_id is the asking customer's Sanka workspace code (such as 76604258) and the account is that workspace. Not for Flow ticket records (list_tickets) or Sanka Bot IT requests (desk_*); a user's own tickets with Sanka Support, seen as the customer, are support_list_my_tickets.",
   operation: 'read',
   httpMethod: 'get',
   httpPath: PATH,
@@ -552,7 +553,15 @@ export const listInquiriesTool = defineInquiryTool({
       external_status_id: UUID_SCHEMA(
         'An external (requester-facing) status id from list_inquiry_pipelines.',
       ),
-      assignee: ASSIGNEE_SCHEMA('"me", "unassigned", a user id or an e-mail address.'),
+      state: {
+        type: 'string',
+        enum: [...STATES],
+        description:
+          'open: every inquiry not finished yet, whatever its stage (Open, In progress, Pending). closed: those in a solved, closed or final stage.',
+      },
+      assignee: ASSIGNEE_SCHEMA(
+        '"me", "unassigned", a user id or an e-mail address (list_inquiry_agents lists who).',
+      ),
       account_external_id: {
         type: 'string',
         maxLength: 255,
@@ -606,6 +615,8 @@ export const listInquiriesTool = defineInquiryTool({
     }
     const priority = pickEnum(args?.['priority'], PRIORITIES);
     if (priority) query['priority'] = priority;
+    const state = pickEnum(args?.['state'], STATES);
+    if (state) query['state'] = state;
     if (args?.['include_archived'] === true) query['include_archived'] = true;
     const data = envelopeData(await reqContext.client.get(PATH, { query }));
     const inquiries = records(data['items']).map(listRow);
@@ -1107,7 +1118,9 @@ export const updateInquiryTool = defineInquiryTool({
         description:
           'An external status id from list_inquiry_pipelines: what the requester sees until the next stage move. "stage" follows the stage again. Applied after stage_id when both are passed.',
       },
-      assignee: ASSIGNEE_SCHEMA('"me", a workspace user id, an e-mail address, or "unassigned".'),
+      assignee: ASSIGNEE_SCHEMA(
+        '"me", a workspace user id or an e-mail address (list_inquiry_agents lists who), or "unassigned".',
+      ),
       priority: { type: 'string', enum: [...PRIORITIES, 'none'] },
       title: { type: 'string', minLength: 1, maxLength: TITLE_MAX_LENGTH },
       custom_fields: {
@@ -1490,7 +1503,9 @@ export const updateWorkspaceMessageThreadTool = defineInquiryTool({
         description:
           'What the customer is shown: an external status name (such as "Waiting for you") or id, or "stage" to follow the stage again.',
       },
-      assignee: ASSIGNEE_SCHEMA('"me", a workspace user id, an e-mail address, or "unassigned".'),
+      assignee: ASSIGNEE_SCHEMA(
+        '"me", a workspace user id or an e-mail address (list_inquiry_agents lists who), or "unassigned".',
+      ),
     },
   },
   run: async (reqContext, args) => {
