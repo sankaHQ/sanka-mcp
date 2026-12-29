@@ -165,6 +165,7 @@ export const createOfferShareTool: McpTool = {
         channel: { type: 'string', maxLength: 32 },
         cohort_type: { type: 'string', enum: ['inbound', 'outbound'] },
         source: { type: 'string', maxLength: 64 },
+        campaign_ref: { type: 'string', maxLength: 160 },
         transition_path: {
           type: 'string',
           enum: ['direct', 'chat_only', 'call_only', 'chat_to_call'],
@@ -429,6 +430,7 @@ export const executeDealHandoffTool: McpTool = {
         create_invoice: { type: 'boolean' },
         cohort_type: { type: 'string', enum: ['outbound', 'inbound'] },
         source: { type: 'string', maxLength: 64 },
+        campaign_ref: { type: 'string', maxLength: 160 },
         channel: { type: 'string', maxLength: 32 },
         transition_path: {
           type: 'string',
@@ -663,6 +665,7 @@ export const getSalesCohortReportTool: McpTool = {
         date_from: { type: 'string' },
         date_to: { type: 'string' },
         source: { type: 'string', maxLength: 64 },
+        campaign_ref: { type: 'string', maxLength: 160 },
         channel: { type: 'string', maxLength: 32 },
         owner_user_id: { type: 'integer', minimum: 1 },
       },
@@ -1219,12 +1222,15 @@ export const listFormViewsTool: McpTool = {
   tool: {
     name: 'list_form_views',
     title: 'List workspace form views (public inbound & record forms)',
-    description: 'List configured form views in the current workspace.',
+    description:
+      'List configured form views in the current workspace. Defaults object_type to "contact" when no target source (object_type, custom_object_id, or view_id) is supplied.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         object_type: { type: 'string' },
+        custom_object_id: { type: 'string' },
+        view_id: { type: 'string' },
       },
     },
     outputSchema: OUTPUT_SCHEMA,
@@ -1237,7 +1243,11 @@ export const listFormViewsTool: McpTool = {
       toolTitle: 'List workspace form views',
     });
     if (authError) return authError;
-    const response = await reqContext.client.get('/api/v2/form-views', { query: args ?? {} });
+    const query: Record<string, unknown> = { ...(args ?? {}) };
+    if (!query['object_type'] && !query['custom_object_id'] && !query['view_id']) {
+      query['object_type'] = 'contact';
+    }
+    const response = await reqContext.client.get('/api/v2/form-views', { query });
     const data = readRecord(unwrapEnvelope(response)) ?? {};
     return okResult(data, 'Loaded workspace form views.');
   },
@@ -1424,6 +1434,7 @@ export const recordQualificationAndHandoffTool: McpTool = {
         next_step: { type: 'string', maxLength: 1000 },
         handoff_to_user_id: { type: 'integer', minimum: 1 },
         source: { type: 'string', maxLength: 64 },
+        campaign_ref: { type: 'string', maxLength: 160 },
         channel: { type: 'string', maxLength: 32 },
         cohort_type: { type: 'string', enum: ['outbound', 'inbound'] },
         idempotency_key: { type: 'string', minLength: 8, maxLength: 160 },
