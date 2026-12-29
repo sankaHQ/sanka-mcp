@@ -22,6 +22,17 @@ primary_region = "nrt"
   source = "browser_use_data"
   destination = "/data"
 
+[checks]
+  [checks.health]
+    grace_period = "20s"
+    interval = "30s"
+    method = "get"
+    path = "/health"
+    port = 8787
+    protocol = "http"
+    timeout = "5s"
+    type = "http"
+
 [[vm]]
   cpu_kind = "shared"
   cpus = 1
