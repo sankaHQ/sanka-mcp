@@ -14,6 +14,7 @@ import {
   executeDealHandoffTool,
   getSalesCohortReportTool,
   listDeliveryFailuresTool,
+  listFormViewsTool,
   resolveDeliveryFailureTool,
   resolveOrUpsertContactTool,
 } from '../../packages/mcp-server/src/sales-ops-tools';
@@ -249,5 +250,18 @@ describe('sales P0 MCP tools HTTP boundary', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]!.method).toBe(method);
     expect(requests[0]!.url).toContain(path);
+  });
+
+  test('list_form_views defaults object_type to contact when called without arguments', async () => {
+    expect(validateToolArguments({ mcpTool: listFormViewsTool, args: {} })).toBeUndefined();
+    const { result, requests } = await sendThroughSDK({
+      tool: listFormViewsTool,
+      args: {},
+      responses: [envelope({ items: [] })],
+    });
+    expect(result.isError).toBeFalsy();
+    expect(requests[0]!.method).toBe('GET');
+    expect(requests[0]!.url).toContain('/api/v2/form-views');
+    expect(requests[0]!.url).toContain('object_type=contact');
   });
 });
