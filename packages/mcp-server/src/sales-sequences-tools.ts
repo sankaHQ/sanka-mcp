@@ -624,16 +624,16 @@ export const getSalesSequenceSettingsTool: McpTool = {
   metadata: {
     resource: 'sales_sequences',
     operation: 'read',
-    tags: ['sales', 'sequences', 'outreach', 'settings'],
+    tags: ['sales', 'sequences', 'outreach', 'settings', 'email', 'footer'],
     httpMethod: 'get',
     httpPath: `${BASE_PATH}/sequence-settings`,
     operationId: 'sales_sequences.settings.get',
   },
   tool: {
     name: 'get_sales_sequence_settings',
-    title: 'Get workspace sales sequence settings',
+    title: 'Get workspace sales sequence settings and email footer',
     description:
-      'Read workspace-level sales sequence settings (admin only), including daily caps, ramp settings, footer, stop rules, and the global_enabled kill switch.',
+      'Read workspace-level sales sequence settings (admin only), including the required sequence email footer (company_name and postal_address), daily caps, ramp settings, stop rules, and the global_enabled kill switch.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     outputSchema: OUTPUT_SCHEMA,
     securitySchemes: [{ type: 'oauth2' }],
@@ -658,16 +658,16 @@ export const updateSalesSequenceSettingsTool: McpTool = {
   metadata: {
     resource: 'sales_sequences',
     operation: 'write',
-    tags: ['sales', 'sequences', 'outreach', 'settings'],
+    tags: ['sales', 'sequences', 'outreach', 'settings', 'email', 'footer'],
     httpMethod: 'put',
     httpPath: `${BASE_PATH}/sequence-settings`,
     operationId: 'sales_sequences.settings.update',
   },
   tool: {
     name: 'update_sales_sequence_settings',
-    title: 'Update workspace sales sequence settings and global kill switch',
+    title: 'Update workspace sales sequence settings, email footer, and kill switch',
     description:
-      'Update workspace-level sales sequence settings (admin only), including turning the global_enabled kill switch off to pause all active enrollments at once. Read get_sales_sequence_settings first to preserve existing fields.',
+      'Update workspace-level sales sequence settings (admin only), including setting the required sequence email footer (company_name and postal_address needed before enrolling contacts into sequences), daily caps, ramp settings, stop rules, and the global_enabled kill switch. Read get_sales_sequence_settings first to preserve existing fields.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -679,8 +679,14 @@ export const updateSalesSequenceSettingsTool: McpTool = {
         daily_cap: { type: 'integer', minimum: 1, maximum: 100 },
         ramp_start: { type: 'integer', minimum: 1, maximum: 100 },
         ramp_business_days: { type: 'integer', minimum: 0, maximum: 60 },
-        company_name: { type: ['string', 'null'] },
-        postal_address: { type: ['string', 'null'] },
+        company_name: {
+          type: ['string', 'null'],
+          description: 'Company name shown in the required sales sequence email footer.',
+        },
+        postal_address: {
+          type: ['string', 'null'],
+          description: 'Postal/mailing address shown in the required sales sequence email footer.',
+        },
         bounce_property_id: { type: ['string', 'null'] },
         bounce_value: { type: ['string', 'null'] },
         opt_out_property_id: { type: ['string', 'null'] },
